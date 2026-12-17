@@ -98,9 +98,18 @@
         padding: 0;
         font-size: 14px;
       }
+      /* The settings button: a pixel gear in the text colour, so it reads as a control at a glance. */
       .icon-button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--panel-foreground, var(--orca-foreground, #e8e6f0));
         border: 2px solid var(--panel-border, var(--orca-muted, #3a3650));
         box-sizing: content-box;
+      }
+      .icon-button:hover {
+        border-color: var(--panel-primary, var(--orca-primary, #8e86ff));
+        color: var(--panel-primary, var(--orca-primary, #8e86ff));
       }
       .icon-button[aria-expanded='true'] {
         background: var(--panel-border, var(--orca-muted, #3a3650));
@@ -311,7 +320,7 @@
             <button type="button" data-appearance="light" aria-label="Always light" title="Always light">☀</button>
             <button type="button" data-appearance="dark" aria-label="Always dark" title="Always dark">☾</button>
           </div>
-          <button type="button" class="icon-button" id="settings-button" popovertarget="settings" aria-label="Settings" title="Settings" aria-expanded="false">⚙</button>
+          <button type="button" class="icon-button" id="settings-button" popovertarget="settings" aria-label="Settings" title="Settings" aria-expanded="false"><svg viewBox="0 0 14 14" width="14" height="14" aria-hidden="true" shape-rendering="crispEdges"><path fill="currentColor" fill-rule="evenodd" d="M4 2h6v2h2v6h-2v2h-6v-2h-2v-6h2zM5 0h4v2h-4zM5 12h4v2h-4zM0 5h2v4h-2zM12 5h2v4h-2zM1 1h3v3h-3zM10 1h3v3h-3zM1 10h3v3h-3zM10 10h3v3h-3zM5 5h4v4h-4z"/></svg></button>
         </div>
       </div>
       <div class="stats" id="stats"></div>
