@@ -67,6 +67,7 @@ import {
   walkGrid,
   walkerShown
 } from './walking.js'
+import { appearanceOf, darkFor, nextAppearance, orcaIsDark, savedAppearance } from './appearance.js'
 
 const POLL_MS = 3000
 const FRAME_MS = 125
@@ -152,23 +153,26 @@ const THEME_KEY = 'office-tycoon.theme' // kept for compatibility: this key now 
 const DARK_KEY = 'office-tycoon.dark'
 const RENAMED = { classic: 'brick', dollhouse: 'loft', orbital: 'loft' } // what the layouts were called before
 let layoutTheme = 'loft' // a saved choice wins; a new viewer starts in the loft
-let dark = false
+// Light or dark follows Orca until the viewer picks one with the switch (see appearance.js).
+let appearance = 'orca'
+let orcaDark = orcaIsDark(document.documentElement, globalThis.matchMedia?.bind(globalThis))
 try {
   const saved = localStorage.getItem(THEME_KEY)
   if (saved === 'dark') {
     // Older releases stored Dark as a layout. Migrate it to the default layout plus the attribute.
     layoutTheme = 'loft'
-    dark = true
+    appearance = 'dark'
     localStorage.setItem(THEME_KEY, layoutTheme)
     localStorage.setItem(DARK_KEY, 'true')
   } else {
     const name = RENAMED[saved] ?? saved
     if (LAYOUTS.includes(name)) layoutTheme = name
-    dark = localStorage.getItem(DARK_KEY) === 'true'
+    appearance = appearanceOf(localStorage.getItem(DARK_KEY))
   }
 } catch {
   // no storage in this frame: use the defaults for this session
 }
+let dark = darkFor(appearance, orcaDark)
 const loft = () => layoutTheme === 'loft'
 
 // How long an agent that just finished stays at its desk before it walks to the commons, in
@@ -2284,20 +2288,29 @@ function setLayout(next) {
   resize()
 }
 
-function setDark(next) {
-  const value = next === true || next === 'true'
-  if (value === dark) return
-  dark = value
+function setAppearance(next) {
+  appearance = next
   try {
-    localStorage.setItem(DARK_KEY, String(dark))
+    const saved = savedAppearance(appearance)
+    if (saved === null) localStorage.removeItem(DARK_KEY)
+    else localStorage.setItem(DARK_KEY, saved)
   } catch {
     // kept for this session only
   }
-  applyDark()
+  showAppearance()
+}
+
+/** Draws the office in the look the choice and Orca's appearance call for, if that changed. */
+function showAppearance() {
+  const next = darkFor(appearance, orcaDark)
+  if (next !== dark) {
+    dark = next
+    applyDark()
+    renderDetail()
+    layout.dark = dark
+    draw()
+  }
   renderThemes()
-  renderDetail()
-  layout.dark = dark
-  draw()
 }
 
 function setHideSleeping(next) {
@@ -2329,10 +2342,14 @@ function renderThemes() {
   }
   const darkButton = document.querySelector('#dark-toggle button')
   if (darkButton) {
-    darkButton.setAttribute('aria-pressed', String(dark))
-    darkButton.textContent = dark ? '☾' : '☀'
-    darkButton.setAttribute('aria-label', dark ? 'Use light appearance' : 'Use dark appearance')
-    darkButton.setAttribute('title', dark ? 'Use light appearance' : 'Use dark appearance')
+    const following = appearance === 'orca'
+    const next = nextAppearance(appearance, orcaDark)
+    const now = following ? `Follows Orca (${orcaDark ? 'dark' : 'light'})` : dark ? 'Dark' : 'Light'
+    const then = next === 'orca' ? 'follow Orca' : `use ${next}`
+    darkButton.setAttribute('aria-pressed', String(!following))
+    darkButton.textContent = following ? '◐' : dark ? '☾' : '☀'
+    darkButton.setAttribute('aria-label', `Appearance: ${now}. Press to ${then}`)
+    darkButton.setAttribute('title', `${now}. Click to ${then}`)
   }
   const sleepingBox = document.getElementById('hide-sleeping')
   if (sleepingBox) {
@@ -2395,7 +2412,12 @@ coordinatorSelect?.addEventListener('change', () => {
 })
 
 for (const button of document.querySelectorAll('#themes button')) button.addEventListener('click', () => setLayout(button.dataset.layout))
-document.querySelector('#dark-toggle button')?.addEventListener('click', () => setDark(!dark))
+document.querySelector('#dark-toggle button')?.addEventListener('click', () => setAppearance(nextAppearance(appearance, orcaDark)))
+// Orca has already swapped the class on <html> when it tells the panel its look changed.
+globalThis.orca?.on?.('theme', (theme) => {
+  orcaDark = theme?.colorScheme === 'dark'
+  showAppearance()
+})
 document.querySelector('#desk-stay button')?.addEventListener('click', () => setDeskStay(nextDeskStay(deskStay)))
 document.querySelector('#hide-sleeping button')?.addEventListener('click', () => setHideSleeping(!hideSleeping))
 renderThemes()

@@ -95,7 +95,7 @@ that waits for you counts among those who need you.
 ## Two layouts, two appearances
 
 The Layout control picks the floor plan and the panel remembers it. The separate Appearance
-control toggles Dark for any layout. The office opens in the Loft with Dark off. The ⏱ button sets
+control sets Dark for any layout. The office opens in the Loft, light or dark as Orca is. The ⏱ button sets
 how long an agent that just finished stays at its desk before its break. Hide sleeping, as in
 Orca's sidebar filter, leaves out the desks with no agent, such as a bot's `main` checkouts, and
 the rooms close up; it is off at first and the panel remembers it. Brick only ever seats agents
@@ -107,8 +107,10 @@ at work, so the button shows in the Loft.
 - **Brick** is the flat office seen from straight above, as in the screenshot below and the
   pictures further down.
 - **Dark** is an appearance attribute rather than a layout. It adds the low-light, low-saturation
-  treatment to Brick or Loft while keeping status colors readable. Use the compact moon/sun button
-  beside the layout switch.
+  treatment to Brick or Loft while keeping status colors readable. At first the office follows
+  Orca's own appearance (◐) and turns dark or light the moment Orca does. The compact button
+  beside the layout switch cycles from there to the other look, then to Orca's current look kept
+  for good (☀ or ☾), then back to following Orca; the panel remembers a look you keep.
 
 ![Brick: five teams at their desks on rugs, specialists on stools beside their agents, and a commons band in the middle with the lounge, coffee corner, foosball table, calling booths and Palú asleep in his bed](docs/brick.png)
 
