@@ -341,6 +341,15 @@
       <section>
         <h2>Bots</h2>
         <div class="row">
+          <span id="bots-label">Show bots</span>
+          <div class="seg" id="bots-mode" role="group" aria-labelledby="bots-label">
+            <button type="button" data-bots="rooms">Rooms</button>
+            <button type="button" data-bots="agents">Agents</button>
+            <button type="button" data-bots="hidden">Hidden</button>
+          </div>
+          <span class="note" id="bots-note"></span>
+        </div>
+        <div class="row">
           <label for="coordinator">Coordinator</label>
           <select class="pick" id="coordinator"></select>
           <span class="note" id="coordinator-note">The bot that gets a room of its own and walks the floor.</span>

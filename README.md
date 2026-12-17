@@ -117,7 +117,11 @@ it:
 - **Hide sleeping desks**: as in Orca's sidebar filter, leaves out the desks with no agent, such
   as a bot's `main` checkouts, and the rooms close up; off at first. Brick only ever seats agents
   at work, so it applies in the Loft.
-- **Coordinator**: the bot that gets a room of its own, when Orca has bots.
+- **Show bots**: Rooms at first, as described above. Agents makes every bot an ordinary agent at a
+  desk of its own in the `[Bots]` office, which keeps a room to itself, first on the floor; its
+  chats sit there like anyone's. Hidden leaves the bots out. Out of Rooms, every desk a bot runs sits
+  with its project's team, as on an Orca without bots.
+- **Coordinator**: the bot that gets a room of its own, when Orca has bots and they have rooms.
 - **Christmas decorations**: in season only, see below.
 
 ![Brick: five teams at their desks on rugs, specialists on stools beside their agents, and a commons band in the middle with the lounge, coffee corner, foosball table, calling booths and Palú asleep in his bed](docs/brick.png)

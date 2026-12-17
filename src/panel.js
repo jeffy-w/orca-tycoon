@@ -204,6 +204,24 @@ try {
   // no storage in this frame: shown this session
 }
 
+// How Orca's bots show: in rooms of their own (the default), as ordinary agents in the [Bots]
+// office, or not at all; out of their rooms the desks they run stay with their projects. The worker
+// draws the office each way (see BotsMode in worker.ts); the pick is kept.
+const BOTS_KEY = 'office-tycoon.bots'
+const BOTS_MODES = ['rooms', 'agents', 'hidden']
+const BOTS_NOTES = {
+  rooms: 'Each bot has a room of its own, with the desks it runs.',
+  agents: 'Each bot is an agent at a desk in the [Bots] office; the desks it runs sit with their projects.',
+  hidden: 'No bots; the desks they run sit with their projects.'
+}
+let botsMode = 'rooms'
+try {
+  const saved = localStorage.getItem(BOTS_KEY)
+  if (BOTS_MODES.includes(saved)) botsMode = saved
+} catch {
+  // no storage in this frame: bots have their rooms this session
+}
+
 /** The office as drawn: with Hide sleeping on, only desks with an agent, and teams that keep one. */
 function shown(snap) {
   if (!hideSleeping || !snap) return snap
@@ -419,7 +437,13 @@ function computeLayout(cssW, scale, corridor = GAP) {
     ...botPlans,
     ...(snapshot?.floors ?? [])
       .map((floor) => planOf(floor))
-      .sort((a, b) => seatCount(b.floor) - seatCount(a.floor) || a.floor.repo.localeCompare(b.floor.repo))
+      // a team with a room of its own (the [Bots] office) comes first, as in the loft
+      .sort(
+        (a, b) =>
+          Number(b.floor.ownRoom === true) - Number(a.floor.ownRoom === true) ||
+          seatCount(b.floor) - seatCount(a.floor) ||
+          a.floor.repo.localeCompare(b.floor.repo)
+      )
   ]
   // Open areas need not line up: each one goes into the column that is shortest so far, and a
   // full-width team starts below everything placed before it.
@@ -2037,7 +2061,9 @@ function renderDetail() {
   if (d.host) lines.push(el('div', 'row', `on ${d.host}`))
   for (const fact of seatFacts(seat)) lines.push(el('div', 'row', fact))
   for (const fact of deskOrigin(d)) lines.push(el('div', 'row', fact))
-  if (staff.id) {
+  // Orca cannot bring a bot's home to the front from the CLI yet, as in its room (see botDetail)
+  if (d.botHome) lines.push(el('div', 'row', "A bot's chat: open it from the bot in Orca"))
+  if (staff.id && !d.botHome) {
     const state = opening?.key === seat.key ? opening : null
     const button = el('button', 'open', state?.busy ? 'Opening...' : 'Open in Orca')
     button.type = 'button'
@@ -2273,6 +2299,18 @@ canvas.addEventListener('click', (event) => {
   draw()
 })
 
+/** Everyone is placed afresh in the next office drawn, nobody walks across, nothing stays picked. */
+function placeAfresh() {
+  walkers.clear()
+  visitors.clear()
+  assigned.clear()
+  palu = null
+  chief = null
+  scenePrimed = false
+  selected = null
+  opening = null
+}
+
 /** Switches the layout: everyone is placed afresh in the new office, nobody walks across. */
 function setLayout(next) {
   if (!LAYOUTS.includes(next) || next === layoutTheme) return
@@ -2282,14 +2320,7 @@ function setLayout(next) {
   } catch {
     // kept for this session only
   }
-  walkers.clear()
-  visitors.clear()
-  assigned.clear()
-  palu = null
-  chief = null
-  scenePrimed = false
-  selected = null
-  opening = null
+  placeAfresh()
   renderThemes()
   renderDetail()
   hideCard()
@@ -2356,6 +2387,26 @@ function setShowStats(next) {
   renderThemes()
 }
 
+function setBotsMode(next) {
+  if (!BOTS_MODES.includes(next) || next === botsMode) return
+  botsMode = next
+  try {
+    if (botsMode === 'rooms') localStorage.removeItem(BOTS_KEY)
+    else localStorage.setItem(BOTS_KEY, botsMode)
+  } catch {
+    // kept for this session only
+  }
+  // desks move between bot rooms and their projects: everyone takes their place afresh
+  placeAfresh()
+  forgetSlots()
+  renderThemes()
+  renderDetail()
+  hideCard()
+  fetchOffice().catch(() => {
+    // the next poll tries again
+  })
+}
+
 // The stay choices, one button each, made once from the list in walking.js.
 const stayBox = document.getElementById('desk-stay')
 stayBox?.replaceChildren(
@@ -2384,6 +2435,11 @@ function renderThemes() {
   const stats = document.getElementById('stats')
   if (stats) stats.hidden = !showStats
   document.getElementById('show-stats')?.setAttribute('aria-checked', String(showStats))
+  for (const button of document.querySelectorAll('#bots-mode button')) {
+    button.setAttribute('aria-pressed', String(button.dataset.bots === botsMode))
+  }
+  const botsNote = document.getElementById('bots-note')
+  if (botsNote) botsNote.textContent = BOTS_NOTES[botsMode]
   for (const button of stayBox?.querySelectorAll('button') ?? []) {
     button.setAttribute('aria-pressed', String(Number(button.dataset.stay) === deskStay))
   }
@@ -2407,9 +2463,10 @@ let coordinatorSig = null
 
 function renderCoordinator() {
   if (!coordinatorSelect) return
-  const bots = snapshot?.bots ?? []
+  const bots = botsMode === 'rooms' ? snapshot?.bots ?? [] : []
   coordinatorSelect.disabled = bots.length === 0
-  const options = bots.length === 0 ? [['', 'No bots yet']] : [['', 'None'], ...bots.map((b) => [b.id, b.host ? `${b.name} on ${b.host}` : b.name])]
+  const none = { rooms: 'No bots yet', agents: 'Bots as agents', hidden: 'Bots hidden' }[botsMode]
+  const options = bots.length === 0 ? [['', none]] : [['', 'None'], ...bots.map((b) => [b.id, b.host ? `${b.name} on ${b.host}` : b.name])]
   const sig = JSON.stringify(options)
   if (sig !== coordinatorSig) {
     coordinatorSig = sig
@@ -2445,6 +2502,7 @@ globalThis.orca?.on?.('theme', (theme) => {
 })
 document.getElementById('hide-sleeping')?.addEventListener('click', () => setHideSleeping(!hideSleeping))
 document.getElementById('show-stats')?.addEventListener('click', () => setShowStats(!showStats))
+for (const button of document.querySelectorAll('#bots-mode button')) button.addEventListener('click', () => setBotsMode(button.dataset.bots))
 renderThemes()
 
 // The Settings card opens under its button; the popover attribute closes it on Esc and on a click
@@ -2458,10 +2516,18 @@ settingsCard?.addEventListener('beforetoggle', (event) => {
 })
 settingsCard?.addEventListener('toggle', (event) => settingsButton?.setAttribute('aria-expanded', String(event.newState === 'open')))
 
+/** Asks the worker for the office as the viewer wants it, and draws it. */
+async function fetchOffice() {
+  const bots = botsMode
+  const next = await orca.plugin.request('office.snapshot', { bots }, { timeoutMs: 15000 })
+  // an answer asked for before Show bots changed is the wrong office; the right one is on its way
+  if (bots === botsMode) apply(next)
+}
+
 async function poll() {
   if (document.visibilityState !== 'hidden') {
     try {
-      apply(await orca.plugin.request('office.snapshot', undefined, { timeoutMs: 15000 }))
+      await fetchOffice()
     } catch (error) {
       if (layout.seats.length === 0) showMessage(`The worker did not answer: ${error?.message ?? error}`)
     }
