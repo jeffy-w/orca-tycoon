@@ -1,5 +1,5 @@
-// Light or dark: the panel follows Orca's own appearance unless the viewer picks one. The button
-// cycles three choices, and only a pick of light or dark is saved; following Orca saves nothing.
+// Light or dark: the panel follows Orca's own appearance unless the viewer picks one of the three
+// choices in the header. Only a pick of light or dark is saved; following Orca saves nothing.
 
 /** The choices: follow Orca, or keep one look whatever Orca shows. */
 export const APPEARANCES = ['orca', 'light', 'dark']
@@ -19,18 +19,6 @@ export const savedAppearance = (pick) => (pick === 'dark' ? 'true' : pick === 'l
 
 /** Whether the office is drawn dark, for a choice and whether Orca is dark now. */
 export const darkFor = (pick, orcaDark) => (pick === 'orca' ? orcaDark === true : pick === 'dark')
-
-/**
- * The choice after `pick`. From following Orca the first press always changes the look: it goes to
- * the other look, then to Orca's look kept for good, then back to following.
- */
-export function nextAppearance(pick, orcaDark) {
-  const other = orcaDark ? 'light' : 'dark'
-  const same = orcaDark ? 'dark' : 'light'
-  if (pick === 'orca') return other
-  if (pick === other) return same
-  return 'orca'
-}
 
 /**
  * Whether Orca is dark now, from the `light` / `dark` class Orca's frame shell keeps on `<html>`;
