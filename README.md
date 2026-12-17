@@ -119,7 +119,8 @@ it:
   at work, so it applies in the Loft.
 - **Show bots**: Rooms at first, as described above. Agents makes every bot an ordinary agent at a
   desk of its own in the `[Bots]` office, which keeps a room to itself, first on the floor; its
-  chats sit there like anyone's. Hidden leaves the bots out. Out of Rooms, every desk a bot runs sits
+  chats sit there like anyone's; a switch for each bot, under the choice, shows or hides it, and
+  the panel remembers. Hidden leaves the bots out. Out of Rooms, every desk a bot runs sits
   with its project's team, as on an Orca without bots.
 - **Coordinator**: the bot that gets a room of its own, when Orca has bots and they have rooms.
 - **Christmas decorations**: in season only, see below.

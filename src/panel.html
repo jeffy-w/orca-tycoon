@@ -159,6 +159,15 @@
       #settings section[hidden] {
         display: none;
       }
+      /* In Agents, one switch per bot, set in under Show bots. */
+      #settings .bot-agents {
+        margin: 0 0 4px 12px;
+        padding-left: 8px;
+        border-left: 2px solid var(--panel-border, var(--orca-muted, #3a3650));
+      }
+      #settings .bot-agents[hidden] {
+        display: none;
+      }
       #settings .note {
         flex-basis: 100%;
         color: var(--panel-muted, var(--orca-muted-foreground, #9a97a8));
@@ -358,6 +367,7 @@
           </div>
           <span class="note" id="bots-note"></span>
         </div>
+        <div class="bot-agents" id="bot-agents" role="group" aria-label="Bots shown as agents" hidden></div>
         <div class="row">
           <label for="coordinator">Coordinator</label>
           <select class="pick" id="coordinator"></select>

@@ -222,14 +222,28 @@ try {
   // no storage in this frame: bots have their rooms this session
 }
 
-/** The office as drawn: with Hide sleeping on, only desks with an agent, and teams that keep one. */
+// Bots seated as agents that the viewer turned off, one by one, by their desk's id (their home
+// folder's, the same while the bot lives); kept.
+const HIDDEN_BOTS_KEY = 'office-tycoon.hidden-bots'
+let hiddenBots = new Set()
+try {
+  const saved = JSON.parse(localStorage.getItem(HIDDEN_BOTS_KEY) ?? '[]')
+  if (Array.isArray(saved)) hiddenBots = new Set(saved.filter((id) => typeof id === 'string'))
+} catch {
+  // no storage in this frame, or nothing readable saved: every bot shows this session
+}
+
+/**
+ * The office as drawn: without the bots turned off one by one, and with Hide sleeping on only desks
+ * with an agent; a team left with no desk leaves the floor.
+ */
 function shown(snap) {
-  if (!hideSleeping || !snap) return snap
-  const awake = (desks) => desks.filter((d) => d.staff.length > 0)
+  if (!snap || (!hideSleeping && hiddenBots.size === 0)) return snap
+  const keep = (d) => !(d.botHome && hiddenBots.has(d.id)) && (!hideSleeping || d.staff.length > 0)
   return {
     ...snap,
-    floors: snap.floors.map((f) => ({ ...f, desks: awake(f.desks) })).filter((f) => f.desks.length > 0),
-    bots: (snap.bots ?? []).map((b) => ({ ...b, desks: awake(b.desks) }))
+    floors: snap.floors.map((f) => ({ ...f, desks: f.desks.filter(keep) })).filter((f) => f.desks.length > 0),
+    bots: hideSleeping ? (snap.bots ?? []).map((b) => ({ ...b, desks: b.desks.filter((d) => d.staff.length > 0) })) : snap.bots
   }
 }
 
@@ -2127,6 +2141,7 @@ function apply(next) {
   shownBots = botsOnFloor(snapshot)
   botPalette = botColors(shownBots)
   renderCoordinator()
+  renderBotAgents()
   // Establish the new layout before updating the sidebar text. The final resize below measures
   // the office after those DOM changes, so a snapshot cannot cause one paint at the old height and
   // another after #stats or #message changes the flex layout.
@@ -2440,6 +2455,7 @@ function renderThemes() {
   }
   const botsNote = document.getElementById('bots-note')
   if (botsNote) botsNote.textContent = BOTS_NOTES[botsMode]
+  renderBotAgents()
   for (const button of stayBox?.querySelectorAll('button') ?? []) {
     button.setAttribute('aria-pressed', String(Number(button.dataset.stay) === deskStay))
   }
@@ -2455,6 +2471,58 @@ function renderThemes() {
       ? 'Leave out desks with no agent, as Orca hides sleeping workspaces.'
       : 'Loft only: Brick seats only agents at work.'
   }
+}
+
+// In Agents, one switch per bot in Settings, made from every bot desk the worker sent, the ones
+// turned off too, so a bot can come back. Rebuilt only when the bots change, so a poll never takes
+// the focus from a switch.
+const botAgentsBox = document.getElementById('bot-agents')
+let botAgentsSig = null
+
+function renderBotAgents() {
+  if (!botAgentsBox) return
+  botAgentsBox.hidden = botsMode !== 'agents'
+  const desks = botsMode === 'agents' ? (received?.floors ?? []).flatMap((f) => f.desks.filter((d) => d.botHome)) : []
+  const list = desks.map((d) => [d.id, d.host ? `${d.name} on ${d.host}` : d.name])
+  const sig = JSON.stringify(list)
+  if (sig !== botAgentsSig) {
+    botAgentsSig = sig
+    botAgentsBox.replaceChildren(
+      ...(list.length
+        ? list.map(([id, name]) => {
+            const row = el('div', 'row')
+            const label = el('span', '', name)
+            label.id = `bot-agent-${CSS.escape(id)}`
+            const button = el('button', 'switch')
+            button.type = 'button'
+            button.setAttribute('role', 'switch')
+            button.setAttribute('aria-labelledby', label.id)
+            button.dataset.bot = id
+            button.addEventListener('click', () => setBotShown(id, hiddenBots.has(id)))
+            row.append(label, button)
+            return row
+          })
+        : [el('span', 'note', 'Bots are listed here while one of them has a chat open.')])
+    )
+  }
+  for (const button of botAgentsBox.querySelectorAll('button[data-bot]')) {
+    button.setAttribute('aria-checked', String(!hiddenBots.has(button.dataset.bot)))
+  }
+}
+
+function setBotShown(id, show) {
+  if (show) hiddenBots.delete(id)
+  else hiddenBots.add(id)
+  try {
+    if (hiddenBots.size) localStorage.setItem(HIDDEN_BOTS_KEY, JSON.stringify([...hiddenBots]))
+    else localStorage.removeItem(HIDDEN_BOTS_KEY)
+  } catch {
+    // kept for this session only
+  }
+  // the bots' office closes up or opens out, as with Hide sleeping
+  forgetSlots()
+  if (received) apply(received)
+  else renderBotAgents()
 }
 
 // The coordinator pick in Settings, listing Orca's bots by name; with none it waits, disabled.
