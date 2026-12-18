@@ -1,7 +1,7 @@
 // Compact's rows: who is at work in the row and who is out the door, how a row wraps, and that
 // nothing on a row overlaps.
 import { assert, test } from 'orca/testing'
-import { compactAt, compactGroups, compactSeatBox, compactSpecBox, familyWidth, layoutCompact, packLines, seatWidth, subagentPose } from './compact.js'
+import { compactAt, compactGroups, compactSeatBox, compactSpecBox, familyWidth, layoutCompact, packLines, SUB_PITCH, seatWidth, subagentPose } from './compact.js'
 
 type Staff = { id: string; state: string; label?: string; specialists: unknown[] }
 type Desk = { id: string; name: string; label: string; parentId: string | null; staff: Staff[] }
@@ -78,6 +78,12 @@ test('an agent takes its desk, its nameplate or its subagents, whichever is wide
   // four subagents are wider than a desk: the slot widens for them
   assert.equal(seatWidth(4, 'ab', 2), familyWidth(4))
   assert.ok(familyWidth(4) > 24)
+  // half a subagent (8 wide) between neighbours
+  assert.equal(SUB_PITCH, 12)
+  assert.equal(familyWidth(1), 8)
+  assert.equal(familyWidth(2), 8 + 4 + 8)
+  // the widest family, four and a +N, still fits the first row of the narrowest panel (180px at 2x)
+  assert.ok(familyWidth(9) <= 90 - 6 - 6 - 18)
   // past four, a +N instead of more of them
   assert.ok(familyWidth(9) === familyWidth(5) && familyWidth(5) > familyWidth(4))
   // a nameplate is cut short, so a long one does not widen the seat without end
@@ -213,4 +219,13 @@ test('a subagent at work types at its laptop, one that needs you stands still wi
   assert.equal(subagentPose('blocked'), 'blocked')
   assert.equal(subagentPose('done'), 'resting')
   assert.equal(subagentPose('idle'), 'resting')
+})
+
+test('neighbouring subagents stand half a subagent apart, inside their own slot', () => {
+  const layout = layoutCompact(office({ app: [desk('app', 1, 'working', 3), desk('app', 2, 'working', 2)] }), 900, 2, helpers)
+  for (const seat of layout.seats) {
+    const xs = layout.specs.filter((sp: any) => sp.seat === seat).map((sp: any) => sp.x)
+    for (let i = 1; i < xs.length; i++) assert.equal(xs[i] - xs[i - 1], 12)
+    assert.ok(seat.slot.w >= seat.family.w)
+  }
 })

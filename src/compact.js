@@ -15,7 +15,9 @@ const M = 3 // floor around and between the rows
 const PAD = 3 // inside a row, between its rug and what stands on it
 const HEAD_H = 10 // the name plaque across the top of a row
 const DESK_W = SEAT_W + 4 // one agent's desk, as in Brick
-const SUB_PITCH = 9 // one subagent on the line under its agent, and the gap to the next
+const SUB_W = 8 // one subagent on the line under its agent
+const SUB_GAP = 4 // between two of them: half a subagent
+export const SUB_PITCH = SUB_W + SUB_GAP
 const MAX_SUBS = 4 // beyond this a +N says how many more
 const PLUS_W = 10 // room for that +N
 const SUB_H = 24 // the subagents' line: the bracket, room for a ? or !, then the subagents standing
@@ -85,7 +87,7 @@ export function packLines(widths, firstW, restW, gap) {
 /** How wide an agent's subagents stand on the line under it: the first MAX_SUBS, then +N. */
 export function familyWidth(subs) {
   if (subs === 0) return 0
-  return Math.min(subs, MAX_SUBS) * SUB_PITCH - 1 + (subs > MAX_SUBS ? PLUS_W : 0)
+  return Math.min(subs, MAX_SUBS) * SUB_PITCH - SUB_GAP + (subs > MAX_SUBS ? PLUS_W : 0)
 }
 
 /** An agent's place on a line: its desk, its nameplate or its subagents, whichever is widest. */
@@ -200,7 +202,7 @@ export function compactBotBox(layout, botId) {
 }
 
 /** A subagent's box on its line, for clicks, its bubble and the selection frame. */
-export const compactSpecBox = (sp) => [sp.x, sp.y - 3, SUB_PITCH - 1, 18]
+export const compactSpecBox = (sp) => [sp.x, sp.y - 3, SUB_W, 18]
 
 /** What is under an art point: `{ seat }`, `{ spec }`, `{ bot }` or `{ door: room }`, or null. */
 export function compactAt(layout, ax, ay) {
