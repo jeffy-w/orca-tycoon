@@ -105,14 +105,20 @@ and the panel remembers both. The office opens in the Loft, light or dark as Orc
   pictures further down.
 - **Compact** is the office as a pixel list, for a narrow or short panel. Each project is one row:
   its name, then the agents at work at their desks side by side. A project too wide for the panel
-  goes on in another row under it, named `project ·2` and so on. They look as in Brick, with their nameplates, their screens and marks; a bot
-  in its own room heads a row of its own. An agent's specialists stand on a line under its desk, typing on a laptop while they work,
-  joined to it by a little bracket in the agent's shirt colour, four at most with a `+` for more;
-  a row with no specialists has no such line. An agent
-  that waits for you, is stuck or watches background tasks stays in the row. Whoever is done or
-  idle (after Stay at desk when done) is out the door at the right end of the project's first row, which shows how many
-  are out; hover over it for who they are, or click it to list them and pick one. No commons, no
-  walking and no Palú here.
+  goes on in another row under it, named `project ·2` and so on. Agents look as in Brick, with
+  their nameplates, their screens and marks; a bot in its own room heads a row of its own. An
+  agent's specialists are little cube critters in their role's colour, with a pale face plate and
+  a sprout of an antenna, standing on a line under its desk and joined to it by a bracket in the
+  agent's shirt colour, four at most with a `+` for more; a row with no specialists has no such
+  line. A critter at work bobs and throws sparks, one watching background tasks blinks slowly over
+  a little progress bar, and one that waits for you or is stuck stands still under its `?` or `!`.
+  An agent that waits for you, is stuck or watches background tasks stays in the row. Whoever is
+  done or idle (after Stay at desk when done) is out, counted on a badge with a mug at the right
+  end of the project's first row; it swells for a moment when the count changes, and is gone while
+  nobody is out. Hover over it for who they are, or click it to list them and pick one. Whoever
+  comes or goes fades in or out at their place and the rest slide over, in about a third of a
+  second. At Christmas the rows get fairy lights and a little snow, some desks a present, and the
+  critters Santa hats. No commons, no walking and no Palú here.
 - **Dark** is an appearance attribute rather than a layout. It adds the low-light, low-saturation
   treatment to any layout while keeping status colors readable. The Appearance control has three
   choices: ◐ follows Orca's own appearance and turns dark or light the moment Orca does, ☀ and ☾
