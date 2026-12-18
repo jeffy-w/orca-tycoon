@@ -68,7 +68,21 @@ import {
   walkerShown
 } from './walking.js'
 import { appearanceOf, darkFor, orcaIsDark, savedAppearance } from './appearance.js'
-import { COMPACT_SCALE, atWork, compactAt, compactBotBox, compactSeatBox, compactSpecBox, drawCompact, layoutCompact } from './compact.js'
+import {
+  COMPACT_SCALE,
+  TWEEN_MS,
+  atWork,
+  compactAt,
+  compactBotBox,
+  compactSeatBox,
+  compactSpecBox,
+  compactTargets,
+  drawCompact,
+  layoutCompact,
+  noteBadges,
+  retarget,
+  settle
+} from './compact.js'
 
 const POLL_MS = 3000
 const FRAME_MS = 125
@@ -307,12 +321,16 @@ const botKey = (bot) => `${BOT_KEY}${bot.id}`
 /** The bot a key belongs to, when it is a bot's. */
 const botOf = (key) => (key?.startsWith(BOT_KEY) ? shownBots.find((b) => b.id === key.slice(BOT_KEY.length)) ?? null : null)
 const colorsOf = (bot) => botPalette.get(bot.id) ?? { body: '#e0786c', belly: '#eb9a8f' }
-// A row's door in Compact, picked like a seat: its key, and the row a key names.
-const DOOR_KEY = 'door:'
-const doorKey = (room) => `${DOOR_KEY}${room.id}`
+// A row's badge of who is out in Compact, picked like a seat: its key, and the row a key names.
+const OUT_KEY = 'out:'
+const outKey = (room) => `${OUT_KEY}${room.id}`
 /** A subagent on its line under its agent in Compact, by its key (`seat key|specialist id`). */
 const specAt = (key) => (layout.compact && key ? layout.specs.find((sp) => sp.key === key) ?? null : null)
-const doorOf = (key) => (key?.startsWith(DOOR_KEY) && layout.compact ? layout.rooms.find((r) => doorKey(r) === key) ?? null : null)
+const outOf = (key) => (key?.startsWith(OUT_KEY) && layout.compact ? layout.rooms.find((r) => r.badge && outKey(r) === key) ?? null : null)
+// Compact's fades and slides (see retarget in compact.js), and its badges' last counts for their bump.
+const compactAnim = new Map()
+const compactBumps = new Map()
+const tweenMs = TWEEN_MS
 /** The coordinator's id when that bot is in the snapshot, else null. */
 const coordinatorId = () => (coordinatorPick && (snapshot?.bots ?? []).some((b) => b.id === coordinatorPick) ? coordinatorPick : null)
 
@@ -680,7 +698,12 @@ function fitLoft(cssW, cssH, perPx) {
 
 /** Whether an agent is at work in Compact: not done or idle, or just finished and still at its desk. */
 function inRow(seat) {
-  return atWork(seat.staff.state, staysAtDesk(doneAt.get(seat.key), Date.now(), deskStay))
+  const now = Date.now()
+  // one that finished since the last snapshot has not been noted yet (noteChanges runs after the
+  // layout): it finished now, so it stays at its desk instead of going and coming straight back
+  const prev = lastState.get(seat.key)
+  const finished = doneAt.get(seat.key) ?? (primed && seat.staff.state === 'done' && prev && prev !== 'done' ? now : undefined)
+  return atWork(seat.staff.state, staysAtDesk(finished, now, deskStay))
 }
 
 /** The list at its one scale, as tall as its rows; when it scrolls, room for the scrollbar across. */
@@ -690,7 +713,7 @@ function fitCompact(cssW, cssH) {
   return fit.artH * COMPACT_SCALE <= cssH ? fit : layoutCompact(snapshot, cssW - SCROLLBAR, COMPACT_SCALE, helpers, shownBots)
 }
 
-/** Lays the list out again when someone went out the door or came back in, as a desk stay ends. */
+/** Lays the list out again when someone went out or came back in, as a desk stay ends. */
 function syncCompact() {
   if (compact() && layout.compact && layout.seats.some((seat) => seat.inRow !== inRow(seat))) resize(false)
 }
@@ -716,6 +739,12 @@ function wholeCss(rows) {
 function resize(paint = true) {
   layout = fitLayout()
   layout.dark = dark
+  if (layout.compact) {
+    // whoever came or went fades, the rest slide; the office as the panel opens is drawn in place
+    const now = Date.now()
+    retarget(compactAnim, compactTargets(layout), now, { instant: !scenePrimed, ms: tweenMs })
+    noteBadges(compactBumps, layout, scenePrimed ? now : -Infinity)
+  }
   const w = Math.round(layout.artW * layout.scale * dpr())
   const h = Math.round(layout.artH * layout.scale * dpr())
   // The floor takes the whole office's size, so the panel scrolls over it; the canvas is only as
@@ -1836,7 +1865,12 @@ function draw() {
       station: (head) => drawBrickStation(head, head.bot, true),
       nameplate,
       drawText,
-      selected
+      selected,
+      anim: compactAnim,
+      now: Date.now(),
+      ms: tweenMs,
+      bumps: compactBumps,
+      festive: festive()
     })
     drawSelection()
     return
@@ -1956,9 +1990,9 @@ function botBox(bot) {
 function drawSelection() {
   const pickSeat = selected && seatOf(selected)
   const pickBot = selected && botOf(selected)
-  const pickDoor = selected && doorOf(selected)
+  const pickOut = selected && outOf(selected)
   const pickSpec = specAt(selected)
-  const frame = pickSpec ? compactSpecBox(pickSpec) : pickSeat ? seatBoxOf(pickSeat) : pickBot ? botBox(pickBot) : pickDoor ? [pickDoor.door.x, pickDoor.door.y, pickDoor.door.w, pickDoor.door.h] : null
+  const frame = pickSpec ? compactSpecBox(pickSpec) : pickSeat ? seatBoxOf(pickSeat) : pickBot ? botBox(pickBot) : pickOut ? [pickOut.badge.x, pickOut.badge.y, pickOut.badge.w, pickOut.badge.h] : null
   if (frame) {
     artTransform()
     const [x, y, w, h] = frame
@@ -2102,10 +2136,10 @@ function botDetail(bot) {
   return lines
 }
 
-/** Who is out a row's door in Compact, one line each; a click on one picks them, as at a desk. */
-function doorDetail(room) {
-  const away = room.door.away
-  const lines = [el('div', '', room.name), el('div', 'row', away.length ? `${plural(away.length, 'agent')} out the door, not at work` : 'Nobody out the door')]
+/** Who is out of a row in Compact, one line each; a click on one picks them, as at a desk. */
+function outDetail(room) {
+  const away = room.badge.away
+  const lines = [el('div', '', room.name), el('div', 'row', `${plural(away.length, 'agent')} out, done or idle`)]
   for (const { key } of away) {
     const seat = seatOf(key)
     if (!seat) continue
@@ -2130,9 +2164,9 @@ function renderDetail() {
     box.hidden = false
     return
   }
-  const room = selected && doorOf(selected)
+  const room = selected && outOf(selected)
   if (room) {
-    box.replaceChildren(...doorDetail(room))
+    box.replaceChildren(...outDetail(room))
     box.hidden = false
     return
   }
@@ -2271,7 +2305,7 @@ function seatBoxOf(seat) {
 function whoAt(ax, ay) {
   if (layout.compact) {
     const hit = compactAt(layout, ax, ay)
-    return hit?.seat?.key ?? hit?.spec?.key ?? (hit?.bot ? botKey(hit.bot) : hit?.door ? doorKey(hit.door) : null)
+    return hit?.seat?.key ?? hit?.spec?.key ?? (hit?.bot ? botKey(hit.bot) : hit?.out ? outKey(hit.out) : null)
   }
   const inBox = ([x, y, w, h]) => ax >= x && ax < x + w && ay >= y && ay < y + h
   const people = []
@@ -2330,12 +2364,12 @@ function cardAt(ax, ay) {
     if (staff.said) lines.push(`"${staff.said}"`)
     return { key, title: staff.name || staff.label || d.name, lines }
   }
-  const room = key && doorOf(key)
+  const room = key && outOf(key)
   if (room) {
-    const away = room.door.away.map(({ key: k }) => seatOf(k)).filter(Boolean)
-    const lines = away.length ? away.slice(0, 8).map((u) => `${nameplate(u)} · ${stateLabel(u.staff.state)}`) : ['Everyone is at work']
+    const away = room.badge.away.map(({ key: k }) => seatOf(k)).filter(Boolean)
+    const lines = away.slice(0, 8).map((u) => `${nameplate(u)} · ${stateLabel(u.staff.state)}`)
     if (away.length > 8) lines.push(`and ${away.length - 8} more`)
-    return { key, title: `${room.name}: ${away.length} out the door`, lines }
+    return { key, title: `${room.name}: ${away.length} out`, lines }
   }
   if (onPalu(ax, ay)) return { key: 'palu', title: 'Palú', lines: ['The office dog. A pat wakes him up.'] }
   return null
@@ -2411,6 +2445,8 @@ function placeAfresh() {
   scenePrimed = false
   selected = null
   opening = null
+  compactAnim.clear()
+  compactBumps.clear()
 }
 
 /** Switches the layout: everyone is placed afresh in the new office, nobody walks across. */
@@ -2699,6 +2735,7 @@ setInterval(() => {
   stepPalu()
   stepChief()
   syncCompact()
+  if (layout.compact) settle(compactAnim, Date.now(), tweenMs)
   if (snapshot) scenePrimed = true
   draw()
   refreshCard()
