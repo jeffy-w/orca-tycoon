@@ -1833,7 +1833,7 @@ function draw() {
     drawCompact(ctx, layout, {
       tick,
       awake: awaitingTask,
-      carpet: (room) => (room.bot ? BOT_CARPET : pick(CARPETS, room.name)),
+      carpet: (room) => (room.bot ? BOT_CARPET : pick(CARPETS, room.team)),
       station: (head) => drawBrickStation(head, head.bot, true),
       nameplate,
       drawText,

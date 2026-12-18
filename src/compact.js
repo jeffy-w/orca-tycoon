@@ -2,13 +2,14 @@
 // at work side by side at their desks, wrapping onto more lines when the panel is narrow. Whoever
 // is on a break in the other layouts (done, idle, watching background tasks) is out the door at
 // the row's right end, which shows how many are out. Subagents stand on a line of their own under
-// their agent's desk, joined to it by a bracket in the agent's shirt colour. No commons, no
-// walking, no dog.
+// their agent's desk, joined to it by a bracket in the agent's shirt colour. A row is never more
+// than those two lines: when a team does not fit across, the rest of it goes into another row
+// under it, with the team's name and a number. No commons, no walking, no dog.
 //
 // The panel keeps the mechanics (who is at work, clicks, bubbles); this file owns where things
 // are and how they look, with the same sprites as Brick.
 
-import { C, SEAT_H, SEAT_W, desk, look, painter, person, specialist, workstation } from './sprites.js'
+import { C, SEAT_H, SEAT_W, desk, glyph, look, painter, person, roleColor, walker, workstation } from './sprites.js'
 
 const M = 3 // floor around and between the rows
 const PAD = 3 // inside a row, between its rug and what stands on it
@@ -17,7 +18,7 @@ const DESK_W = SEAT_W + 4 // one agent's desk, as in Brick
 const SUB_PITCH = 9 // one subagent on the line under its agent, and the gap to the next
 const MAX_SUBS = 4 // beyond this a +N says how many more
 const PLUS_W = 10 // room for that +N
-const SUB_H = 19 // the subagents' line: the bracket, then the subagents
+const SUB_H = 24 // the subagents' line: the bracket, room for a ? or !, then the subagents standing
 const GAP = 2 // between two agents on a line
 export const DOOR_W = 14
 const DOOR_H = 24
@@ -59,7 +60,8 @@ export function compactGroups(snapshot, bots, { families, familySeats, inRow }) 
 
 /**
  * Packs items of `widths` into lines: the first line `firstW` wide, the others `restW`, `gap`
- * between neighbours. An item wider than its line gets a line of its own. Returns item indices.
+ * between neighbours. An item wider than its line gets a line of its own; one too wide for the
+ * first line that would fit a later one leaves the first line empty. Returns item indices.
  */
 export function packLines(widths, firstW, restW, gap) {
   const lines = []
@@ -67,7 +69,8 @@ export function packLines(widths, firstW, restW, gap) {
   let used = 0
   widths.forEach((w, i) => {
     const room = lines.length === 0 ? firstW : restW
-    if (line.length && used + gap + w > room) {
+    if (!line.length && lines.length === 0 && w > firstW && w <= restW) lines.push([])
+    else if (line.length && used + gap + w > room) {
       lines.push(line)
       line = []
       used = 0
@@ -94,8 +97,10 @@ export function seatWidth(subs, label, scale) {
 /**
  * The list at `scale` for a panel `cssW` wide. `helpers`: families, familySeats, activeSpecialists,
  * inRow(seat) and label(seat), the nameplate. `bots`: the bots on the floor (rooms mode only).
- * Every row is a room with its door; every agent a seat, the ones out the door at the door. A line
- * of agents with subagents gets a line under it for them, each family centred under its agent.
+ * Every row is a room: one line of agents, and a line under it for their subagents when any has
+ * one, each family centred under its agent. A team too wide for one row goes on in more rows
+ * (`part` 2, 3...) under the first, which alone has the door and, for a bot, the bot at its head.
+ * Every agent is a seat, the ones out the door at the door.
  */
 export function layoutCompact(snapshot, cssW, scale, helpers, bots = []) {
   const artW = Math.max(DESK_W + DOOR_COL + (M + PAD) * 2 + 8, Math.floor(cssW / scale))
@@ -120,14 +125,18 @@ export function layoutCompact(snapshot, cssW, scale, helpers, bots = []) {
     )
     // a line of agents is followed by a line for their subagents, when any of them has one
     const subLine = (line) => line.some((i) => placed[i].subs.length > 0)
-    const h = HEAD_H + Math.max(1, lines.length) * lineH + lines.filter(subLine).length * SUB_H + 1
-    const room = { id: group.id, x: M, y, w: roomW, h, name: group.name, bot: group.bot }
-    const doorX = room.x + roomW - PAD - DOOR_W
-    room.door = { x: doorX, y: y + HEAD_H + SEAT_H - DOOR_H, w: DOOR_W, h: DOOR_H, away: group.away }
-    if (group.bot) room.head = { bot: group.bot, x: room.x + PAD + 2, y: y + HEAD_H }
-    let ty = y + HEAD_H
-    lines.forEach((line, li) => {
-      let tx = room.x + PAD + (li === 0 ? head : 0)
+    let first = null
+    for (const [li, line] of (lines.length ? lines : [[]]).entries()) {
+      const h = HEAD_H + lineH + (subLine(line) ? SUB_H : 0) + 1
+      const part = li + 1
+      const room = { id: part === 1 ? group.id : `${group.id}#${part}`, x: M, y, w: roomW, h, name: part === 1 ? group.name : `${group.name} ·${part}`, team: group.name, part, bot: group.bot, door: null }
+      if (part === 1) {
+        first = room
+        room.door = { x: room.x + roomW - PAD - DOOR_W, y: y + HEAD_H + SEAT_H - DOOR_H, w: DOOR_W, h: DOOR_H, away: group.away }
+        if (group.bot) room.head = { bot: group.bot, x: room.x + PAD + 2, y: y + HEAD_H }
+      }
+      const ty = y + HEAD_H
+      let tx = room.x + PAD + (part === 1 ? head : 0)
       let before = null // the colour of the family to the left on this line
       for (const i of line) {
         const s = placed[i]
@@ -144,19 +153,19 @@ export function layoutCompact(snapshot, cssW, scale, helpers, bots = []) {
           const color = shirt !== before ? shirt : FAMILY_COLORS.find((c) => c !== before)
           before = color
           seat.family = { x: fx, y: fy, w: fw, more: s.subs.length - shown.length, color }
-          shown.forEach((spec, k) => specs.push({ key: `${s.key}|${spec.id}`, seat, spec, x: fx + k * SUB_PITCH, y: fy + 6 }))
+          shown.forEach((spec, k) => specs.push({ key: `${s.key}|${spec.id}`, seat, spec, x: fx + k * SUB_PITCH, y: fy + 8 }))
         }
         seats.push(seat)
         tx += s.w + GAP
       }
-      ty += lineH + (subLine(line) ? SUB_H : 0)
-    })
+      rooms.push(room)
+      y += h + M
+    }
+    const door = first.door
     // out the door: placed at the door, so a bubble or a frame for one of them points there
     for (const s of group.away) {
-      seats.push({ key: s.key, desk: s.desk, staff: s.staff, room, x: doorX + DOOR_W / 2 - SEAT_W / 2, y: room.door.y, slot: null, family: null, inRow: false })
+      seats.push({ key: s.key, desk: s.desk, staff: s.staff, room: first, x: door.x + DOOR_W / 2 - SEAT_W / 2, y: door.y, slot: null, family: null, inRow: false })
     }
-    rooms.push(room)
-    y += h + M
   }
   const artH = y
   return {
@@ -171,7 +180,7 @@ export function layoutCompact(snapshot, cssW, scale, helpers, bots = []) {
     specs,
     common: null,
     coordinator: null,
-    teamCount: rooms.filter((r) => !r.bot).length
+    teamCount: rooms.filter((r) => !r.bot && r.part === 1).length
   }
 }
 
@@ -191,7 +200,7 @@ export function compactBotBox(layout, botId) {
 }
 
 /** A subagent's box on its line, for clicks, its bubble and the selection frame. */
-export const compactSpecBox = (sp) => [sp.x - 1, sp.y - 2, SUB_PITCH, 14]
+export const compactSpecBox = (sp) => [sp.x, sp.y - 3, SUB_PITCH - 1, 18]
 
 /** What is under an art point: `{ seat }`, `{ spec }`, `{ bot }` or `{ door: room }`, or null. */
 export function compactAt(layout, ax, ay) {
@@ -200,7 +209,7 @@ export function compactAt(layout, ax, ay) {
     if (!inBox([room.x, room.y, room.w, room.h])) continue
     if (room.head && inBox(compactBotBox(layout, room.head.bot.id))) return { bot: room.head.bot }
     const d = room.door
-    if (inBox([d.x - 1, d.y - 1, d.w + 2, d.h + 2])) return { door: room }
+    if (d && inBox([d.x - 1, d.y - 1, d.w + 2, d.h + 2])) return { door: room }
     const spec = layout.specs.find((sp) => sp.seat.room === room && inBox(compactSpecBox(sp)))
     if (spec) return { spec }
     const seat = layout.seats.find((s) => s.inRow && s.room === room && inBox(compactSeatBox(layout, s)))
@@ -251,7 +260,7 @@ export function drawCompact(ctx, layout, world) {
   for (let ly = 3; ly < h; ly += 4) p(0, ly, w, 1, SEAM)
   for (const room of layout.rooms) {
     rug(p, room, world.carpet(room))
-    door(p, room.door, room.door.away.length > 0)
+    if (room.door) door(p, room.door, room.door.away.length > 0)
     if (room.head) world.station(room.head)
   }
   const shown = layout.seats.filter((seat) => seat.inRow)
@@ -265,24 +274,31 @@ export function drawCompact(ctx, layout, world) {
     if (!f) continue
     const mid = seat.x + SEAT_W / 2 - 1
     const kids = layout.specs.filter((sp) => sp.seat === seat)
-    const left = Math.min(mid, kids[0].x + 3)
-    const right = Math.max(mid + 2, kids[kids.length - 1].x + 5)
+    // never narrower than the desk's middle third, so one subagent's link reads as a bracket, not a !
+    const left = Math.min(mid - 3, kids[0].x + 1)
+    const right = Math.max(mid + 5, kids[kids.length - 1].x + 7)
     p(mid, f.y, 2, 2, f.color)
     p(left, f.y + 2, right - left, 1, f.color)
-    for (const sp of kids) p(sp.x + 3, f.y + 3, 2, 1, f.color)
+    for (const sp of kids) p(sp.x + 3, f.y + 3, 2, 2, f.color)
   }
-  for (const sp of layout.specs) specialist(painter(ctx, sp.x, sp.y), sp.spec, t)
+  // standing still, facing you, the role colour on the shirt: no sway, only a blink
+  for (const sp of layout.specs) {
+    const at = painter(ctx, sp.x, sp.y)
+    walker(at, sp.spec, t, false, false, roleColor(sp.spec.role))
+    if (sp.spec.state === 'waiting') glyph(at, '?', 2, -5, C.amber)
+    if (sp.spec.state === 'blocked') glyph(at, '!', 2, -5, C.red)
+  }
   for (const room of layout.rooms) {
-    const plaqueW = room.w - PAD * 2 - DOOR_COL
+    const plaqueW = room.w - PAD * 2 - (room.door ? DOOR_COL : 0)
     const textW = Math.min(plaqueW, Math.ceil((room.name.length * 7 + 8) / s))
     p(room.x + PAD, room.y + 2, textW, 7, PLAQUE)
     world.drawText(room.name, (room.x + PAD + 2) * s, (room.y + 5.5) * s, (plaqueW - 4) * s, C.white, { weight: 700, size: 11 })
-    const out = room.door.away.length
+    const out = room.door?.away.length
     if (out) world.drawText(String(out), (room.door.x + room.door.w / 2 + 2) * s, (room.door.y + 6) * s, room.door.w * s, C.white, { align: 'center', size: 11, weight: 700, chip: PLAQUE })
   }
   for (const seat of shown) {
     const f = seat.family
-    if (f?.more) world.drawText(`+${f.more}`, (f.x + f.w - PLUS_W + 1) * s, (f.y + 11) * s, PLUS_W * s, PLAQUE, { size: 9, weight: 700 })
+    if (f?.more) world.drawText(`+${f.more}`, (f.x + f.w - PLUS_W + 1) * s, (f.y + 15) * s, PLUS_W * s, PLAQUE, { size: 9, weight: 700 })
   }
   const lh = layout.lineH
   for (const seat of shown) {

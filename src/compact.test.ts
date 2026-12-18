@@ -67,6 +67,8 @@ test('lines wrap when the next one would not fit, and the first line is shorter 
   // an agent wider than the line still gets one, alone
   assert.deepEqual(packLines([50, 10], 30, 30, 2), [[0], [1]])
   assert.deepEqual(packLines([], 30, 30, 2), [])
+  // too wide for the first line (beside the door and a bot) but not for the next: the first stays empty
+  assert.deepEqual(packLines([35, 3], 30, 40, 2), [[], [0, 1]])
 })
 
 test('an agent takes its desk, its nameplate or its subagents, whichever is widest', () => {
@@ -87,7 +89,7 @@ test('subagents stand on a line under their agent, centred under its desk, never
   const layout = layoutCompact(office(floors), 900, 2, helpers)
   const [room] = layout.rooms
   // one line of agents and one of subagents under it
-  assert.equal(room.h, 10 + layout.lineH + 19 + 1)
+  assert.equal(room.h, 10 + layout.lineH + 24 + 1)
   assert.equal(layout.specs.length, 1 + 2 + 4)
   for (const seat of layout.seats) {
     const kids = layout.specs.filter((sp: any) => sp.seat === seat)
@@ -113,14 +115,42 @@ test('no line of subagents when nobody in the row has one', () => {
   assert.equal(layout.specs.length, 0)
 })
 
-test('each wrapped line of agents gets its own line of subagents under it', () => {
-  const floors = { app: [1, 2, 3, 4, 5, 6, 7, 8].map((n) => desk('app', n, 'working', 1)) }
+test('a team too wide for one row goes on in more rows, in order, each with its own subagents line', () => {
+  const floors = { app: [1, 2, 3, 4, 5, 6, 7, 8].map((n) => desk('app', n, n === 6 ? 'done' : 'working', n % 2)) }
   const layout = layoutCompact(office(floors), 360, 2, helpers)
-  const ys = [...new Set(layout.seats.map((s: any) => s.y))].sort((a: number, b: number) => a - b)
-  assert.ok(ys.length >= 2)
-  for (let i = 1; i < ys.length; i++) assert.equal(ys[i] - ys[i - 1], layout.lineH + 19)
-  for (const sp of layout.specs) assert.ok(sp.y > sp.seat.y + layout.lineH && sp.y < sp.seat.y + layout.lineH + 19)
-  assert.equal(layout.rooms[0].h, 10 + ys.length * (layout.lineH + 19) + 1)
+  const rooms = layout.rooms.filter((r: any) => r.team === 'app')
+  assert.ok(rooms.length >= 2)
+  assert.deepEqual(
+    rooms.map((r: any) => r.name),
+    rooms.map((_: any, i: number) => (i === 0 ? 'app' : `app ·${i + 1}`))
+  )
+  // one line of agents per row, and in the order they came
+  for (const room of rooms) assert.equal(new Set(layout.seats.filter((s: any) => s.room === room && s.inRow).map((s: any) => s.y)).size, 1)
+  const order = layout.seats.filter((s: any) => s.inRow).map((s: any) => s.key)
+  assert.deepEqual(order, [1, 2, 3, 4, 5, 7, 8].map((n) => `app-${n}|app-agent-${n}`))
+  // each row: a subagents line only when one of its agents has subagents, under its own agents
+  for (const room of rooms) {
+    const kids = layout.specs.filter((sp: any) => sp.seat.room === room)
+    assert.equal(room.h, 10 + layout.lineH + (kids.length ? 24 : 0) + 1)
+    for (const sp of kids) assert.ok(sp.y > room.y + 10 + layout.lineH && sp.y < room.y + room.h)
+  }
+  // one door, on the first row, counting the whole team
+  assert.equal(rooms[0].door.away.length, 1)
+  for (const room of rooms.slice(1)) assert.equal(room.door, null)
+  // still one team
+  assert.equal(layout.teamCount, 1)
+})
+
+test('a row never holds more than one line of agents and one of subagents', () => {
+  for (const width of [180, 360, 600, 900]) {
+    const floors = { big: Array.from({ length: 20 }, (_, n) => desk('big', n, 'working', n % 6)) }
+    const layout = layoutCompact(office(floors), width, 2, helpers, [{ id: 'b', name: 'Bot', desks: [desk('bd', 1, 'working', 5), desk('bd', 2)] }])
+    for (const room of layout.rooms) {
+      const ys = new Set(layout.seats.filter((s: any) => s.room === room && s.inRow).map((s: any) => s.y))
+      assert.ok(ys.size <= 1, `${room.name} at ${width}px has ${ys.size} lines of agents`)
+      assert.ok(room.h <= 10 + layout.lineH + 24 + 1)
+    }
+  }
 })
 
 const overlap = ([ax, ay, aw, ah]: number[], [bx, by, bw, bh]: number[]) => ax < bx + bw && bx < ax + aw && ay < by + bh && by < ay + ah
@@ -133,15 +163,15 @@ for (const width of [360, 900]) {
       idle: [desk('idle', 1, 'done')]
     }
     const layout = layoutCompact(office(floors), width, 2, helpers, [{ id: 'b', name: 'Bot', desks: [desk('x', 1)] }])
-    assert.equal(layout.rooms.length, 4)
+    assert.equal(new Set(layout.rooms.map((r: any) => r.team)).size, 4)
     for (let i = 1; i < layout.rooms.length; i++) {
       const [a, b] = [layout.rooms[i - 1], layout.rooms[i]]
       assert.ok(a.y + a.h <= b.y, `${a.name} runs into ${b.name}`)
     }
     for (const room of layout.rooms) {
       const inside = (box: number[]) => box[0] >= room.x && box[0] + box[2] <= room.x + room.w && box[1] >= room.y && box[1] + box[3] <= room.y + room.h
-      const d = room.door
-      assert.ok(inside([d.x, d.y, d.w, d.h]), `${room.name}'s door sticks out`)
+      const d = room.door ?? { x: -99, y: -99, w: 0, h: 0 }
+      if (room.door) assert.ok(inside([d.x, d.y, d.w, d.h]), `${room.name}'s door sticks out`)
       const boxes = layout.seats.filter((s: any) => s.room === room && s.inRow).map((s: any) => compactSeatBox(layout, s))
       for (const box of boxes) {
         assert.ok(inside(box), `a seat sticks out of ${room.name}`)
@@ -152,11 +182,10 @@ for (const width of [360, 900]) {
       for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) assert.ok(!overlap(boxes[i], boxes[j]), `two people overlap in ${room.name}`)
       if (room.head) for (const box of boxes) assert.ok(!overlap(box, [room.head.x - 2, room.head.y, 24, 22]), 'a seat covers the bot')
     }
-    // the narrow panel wraps the big team onto more lines than the wide one
-    const app = layout.rooms.find((r: any) => r.name === 'app')
-    const lines = new Set(layout.seats.filter((s: any) => s.room === app && s.inRow).map((s: any) => s.y)).size
-    if (width === 360) assert.ok(lines > 1)
-    else assert.equal(lines, 1)
+    // the narrow panel splits the big team into more rows; the wide one keeps it in one
+    const apps = layout.rooms.filter((r: any) => r.team === 'app').length
+    if (width === 360) assert.ok(apps > 1)
+    else assert.equal(apps, 1)
   })
 }
 
