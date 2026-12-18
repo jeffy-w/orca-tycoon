@@ -68,7 +68,7 @@ import {
   walkerShown
 } from './walking.js'
 import { appearanceOf, darkFor, orcaIsDark, savedAppearance } from './appearance.js'
-import { COMPACT_SCALE, compactAt, compactBotBox, compactSeatBox, compactSpecBox, drawCompact, layoutCompact } from './compact.js'
+import { COMPACT_SCALE, atWork, compactAt, compactBotBox, compactSeatBox, compactSpecBox, drawCompact, layoutCompact } from './compact.js'
 
 const POLL_MS = 3000
 const FRAME_MS = 125
@@ -678,10 +678,9 @@ function fitLoft(cssW, cssH, perPx) {
   return layoutLoft(snapshot, cssW - SCROLLBAR, minScale, helpers, Math.floor(cssH / minScale), bots)
 }
 
-/** Whether an agent is at work in Compact: not on a break, or just finished and still at its desk. */
+/** Whether an agent is at work in Compact: not done or idle, or just finished and still at its desk. */
 function inRow(seat) {
-  const state = seat.staff.state
-  return !(AWAY_STATES.has(state) || LOUNGE_STATES.has(state)) || staysAtDesk(doneAt.get(seat.key), Date.now(), deskStay)
+  return atWork(seat.staff.state, staysAtDesk(doneAt.get(seat.key), Date.now(), deskStay))
 }
 
 /** The list at its one scale, as tall as its rows; when it scrolls, room for the scrollbar across. */

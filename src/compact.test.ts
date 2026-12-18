@@ -1,7 +1,7 @@
 // Compact's rows: who is at work in the row and who is out the door, how a row wraps, and that
 // nothing on a row overlaps.
 import { assert, test } from 'orca/testing'
-import { compactAt, compactGroups, compactSeatBox, compactSpecBox, familyWidth, layoutCompact, packLines, SUB_PITCH, seatWidth, subagentPose } from './compact.js'
+import { atWork, compactAt, compactGroups, compactSeatBox, compactSpecBox, familyWidth, layoutCompact, packLines, SUB_PITCH, seatWidth, subagentPose } from './compact.js'
 
 type Staff = { id: string; state: string; label?: string; specialists: unknown[] }
 type Desk = { id: string; name: string; label: string; parentId: string | null; staff: Staff[] }
@@ -28,17 +28,24 @@ const office = (floors: Record<string, Desk[]>, ownRoom: string | null = null) =
   floors: Object.entries(floors).map(([repo, desks]) => (repo === ownRoom ? { repo, desks, ownRoom: true } : { repo, desks }))
 })
 
-test('waiting and blocked agents stay in the row; done, idle and watching ones are out the door', () => {
+test('waiting, blocked and watching agents stay in the row; done and idle ones are out the door', () => {
   const states = ['working', 'waiting', 'blocked', 'done', 'idle', 'monitoring']
   const [group] = compactGroups(office({ app: states.map((s, i) => desk('app', i, s)) }), [], {
     ...helpers,
-    inRow: (seat: { staff: Staff }) => !['done', 'idle', 'monitoring'].includes(seat.staff.state)
+    inRow: (seat: { staff: Staff }) => atWork(seat.staff.state)
   })
   assert.deepEqual(
     group.seats.map((s: any) => s.staff.state),
-    ['working', 'waiting', 'blocked']
+    ['working', 'waiting', 'blocked', 'monitoring']
   )
-  assert.equal(group.away.length, 3)
+  assert.deepEqual(
+    group.away.map((s: any) => s.staff.state),
+    ['done', 'idle']
+  )
+  // one that just finished stays at its desk while Stay at desk when done lasts
+  assert.equal(atWork('done', true), true)
+  assert.equal(atWork('done', false), false)
+  assert.equal(atWork('monitoring', false), true)
 })
 
 test('a sleeping desk is neither in the row nor out the door, and a team of sleeping desks has no row', () => {

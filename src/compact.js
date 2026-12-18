@@ -1,6 +1,6 @@
 // Compact: the office as a pixel list. One row per project, its name on a plaque, then the agents
 // at work side by side at their desks, wrapping onto more lines when the panel is narrow. Whoever
-// is on a break in the other layouts (done, idle, watching background tasks) is out the door at
+// is done or idle (on a break in the other layouts) is out the door at
 // the row's right end, which shows how many are out. Subagents stand on a line of their own under
 // their agent's desk, joined to it by a bracket in the agent's shirt colour. A row is never more
 // than those two lines: when a team does not fit across, the rest of it goes into another row
@@ -58,6 +58,15 @@ export function compactGroups(snapshot, bots, { families, familySeats, inRow }) 
     .map((floor) => groupOf(`team:${floor.repo}`, floor.repo, floor.desks))
     .filter((g) => g.seats.length + g.away.length > 0)
   return [...botRows, ...teams]
+}
+
+/**
+ * Whether an agent is at work in the row, by its state: everyone but the done and idle, who are
+ * out the door once `stillAtDesk` (the Stay at desk when done delay) is over. One waiting on
+ * background tasks stays at its desk here, though it takes a break in Brick and the Loft.
+ */
+export function atWork(state, stillAtDesk = false) {
+  return !(state === 'done' || state === 'idle') || stillAtDesk
 }
 
 /**

@@ -109,8 +109,8 @@ and the panel remembers both. The office opens in the Loft, light or dark as Orc
   in its own room heads a row of its own. An agent's specialists stand on a line under its desk, typing on a laptop while they work,
   joined to it by a little bracket in the agent's shirt colour, four at most with a `+` for more;
   a row with no specialists has no such line. An agent
-  that waits for you or is stuck stays in the row. Whoever would be on a break elsewhere (done,
-  idle, or watching background tasks) is out the door at the right end of the project's first row, which shows how many
+  that waits for you, is stuck or watches background tasks stays in the row. Whoever is done or
+  idle (after Stay at desk when done) is out the door at the right end of the project's first row, which shows how many
   are out; hover over it for who they are, or click it to list them and pick one. No commons, no
   walking and no Palú here.
 - **Dark** is an appearance attribute rather than a layout. It adds the low-light, low-saturation
