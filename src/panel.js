@@ -68,7 +68,7 @@ import {
   walkerShown
 } from './walking.js'
 import { appearanceOf, darkFor, orcaIsDark, savedAppearance } from './appearance.js'
-import { COMPACT_SCALE, compactAt, compactBotBox, compactSeatBox, drawCompact, layoutCompact } from './compact.js'
+import { COMPACT_SCALE, compactAt, compactBotBox, compactSeatBox, compactSpecBox, drawCompact, layoutCompact } from './compact.js'
 
 const POLL_MS = 3000
 const FRAME_MS = 125
@@ -310,6 +310,8 @@ const colorsOf = (bot) => botPalette.get(bot.id) ?? { body: '#e0786c', belly: '#
 // A row's door in Compact, picked like a seat: its key, and the row a key names.
 const DOOR_KEY = 'door:'
 const doorKey = (room) => `${DOOR_KEY}${room.id}`
+/** A subagent on its line under its agent in Compact, by its key (`seat key|specialist id`). */
+const specAt = (key) => (layout.compact && key ? layout.specs.find((sp) => sp.key === key) ?? null : null)
 const doorOf = (key) => (key?.startsWith(DOOR_KEY) && layout.compact ? layout.rooms.find((r) => doorKey(r) === key) ?? null : null)
 /** The coordinator's id when that bot is in the snapshot, else null. */
 const coordinatorId = () => (coordinatorPick && (snapshot?.bots ?? []).some((b) => b.id === coordinatorPick) ? coordinatorPick : null)
@@ -1659,6 +1661,8 @@ function bubbleAnchor(key) {
   }
   const v = visitors.get(key)
   if (v) return { x: v.x + 4, y: v.mode === 'seated' ? v.y + 2 : v.y - 1 }
+  const sp = specAt(key)
+  if (sp) return { x: sp.x + 4, y: sp.y - 2 }
   const seat = layout.seats.find((u) => u.key === key)
   if (!seat) return null
   const w = walkers.get(seat.key)
@@ -1831,7 +1835,6 @@ function draw() {
       awake: awaitingTask,
       carpet: (room) => (room.bot ? BOT_CARPET : pick(CARPETS, room.name)),
       station: (head) => drawBrickStation(head, head.bot, true),
-      specialists: activeSpecialists,
       nameplate,
       drawText,
       selected
@@ -1955,7 +1958,8 @@ function drawSelection() {
   const pickSeat = selected && seatOf(selected)
   const pickBot = selected && botOf(selected)
   const pickDoor = selected && doorOf(selected)
-  const frame = pickSeat ? seatBoxOf(pickSeat) : pickBot ? botBox(pickBot) : pickDoor ? [pickDoor.door.x, pickDoor.door.y, pickDoor.door.w, pickDoor.door.h] : null
+  const pickSpec = specAt(selected)
+  const frame = pickSpec ? compactSpecBox(pickSpec) : pickSeat ? seatBoxOf(pickSeat) : pickBot ? botBox(pickBot) : pickDoor ? [pickDoor.door.x, pickDoor.door.y, pickDoor.door.w, pickDoor.door.h] : null
   if (frame) {
     artTransform()
     const [x, y, w, h] = frame
@@ -1980,7 +1984,7 @@ function drawSelection() {
     else if (b && b.until > now) drawBubble(anchor, b.text, b.kind)
   }
   const anchor = selected && bubbleAnchor(selected)
-  const waiting = pickBot ? pickBot.state === 'waiting' : !visitors.has(selected) && seatOf(selected)?.staff?.state === 'waiting'
+  const waiting = pickBot ? pickBot.state === 'waiting' : !visitors.has(selected) && !pickSpec && seatOf(selected)?.staff?.state === 'waiting'
   if (anchor) drawBubble(anchor, sayingOf(selected), waiting ? 'waiting' : 'speech')
 }
 
@@ -2242,6 +2246,8 @@ function onPalu(ax, ay) {
 
 /** The seat a key belongs to: its own, or the desk a specialist is visiting. */
 function seatOf(key) {
+  const sp = specAt(key)
+  if (sp) return sp.seat
   const seatKey = visitors.has(key) ? key.slice(0, key.lastIndexOf('|')) : key
   return layout.seats.find((u) => u.key === seatKey) ?? null
 }
@@ -2250,7 +2256,7 @@ function seatOf(key) {
 function sayingOf(key) {
   const bot = botOf(key)
   if (bot) return bot.line
-  const v = visitors.get(key)
+  const v = visitors.get(key) ?? specAt(key)
   if (v) return v.spec.task ?? `${v.spec.role ?? 'specialist'}, on it`
   const staff = seatOf(key)?.staff
   return staff ? staff.line ?? staff.said ?? STATE_LABEL[staff.state] : ''
@@ -2266,7 +2272,7 @@ function seatBoxOf(seat) {
 function whoAt(ax, ay) {
   if (layout.compact) {
     const hit = compactAt(layout, ax, ay)
-    return hit?.seat?.key ?? (hit?.bot ? botKey(hit.bot) : hit?.door ? doorKey(hit.door) : null)
+    return hit?.seat?.key ?? hit?.spec?.key ?? (hit?.bot ? botKey(hit.bot) : hit?.door ? doorKey(hit.door) : null)
   }
   const inBox = ([x, y, w, h]) => ax >= x && ax < x + w && ay >= y && ay < y + h
   const people = []
@@ -2300,7 +2306,7 @@ let cardSig = null
 /** The hover card for whoever is under the pointer: a title and lines of text, or null. */
 function cardAt(ax, ay) {
   const key = whoAt(ax, ay)
-  const visitor = key && visitors.get(key)
+  const visitor = key && (visitors.get(key) ?? specAt(key))
   if (visitor) {
     const { spec } = visitor
     const host = seatOf(key)

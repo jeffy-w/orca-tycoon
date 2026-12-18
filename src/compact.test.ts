@@ -1,7 +1,7 @@
 // Compact's rows: who is at work in the row and who is out the door, how a row wraps, and that
 // nothing on a row overlaps.
 import { assert, test } from 'orca/testing'
-import { compactAt, compactGroups, compactSeatBox, layoutCompact, packLines, seatWidth } from './compact.js'
+import { compactAt, compactGroups, compactSeatBox, compactSpecBox, familyWidth, layoutCompact, packLines, seatWidth } from './compact.js'
 
 type Staff = { id: string; state: string; label?: string; specialists: unknown[] }
 type Desk = { id: string; name: string; label: string; parentId: string | null; staff: Staff[] }
@@ -69,12 +69,58 @@ test('lines wrap when the next one would not fit, and the first line is shorter 
   assert.deepEqual(packLines([], 30, 30, 2), [])
 })
 
-test('an agent takes its desk and stools, or its nameplate when that is wider', () => {
-  assert.equal(seatWidth(0, 0, 'ab', 2), 24)
-  assert.equal(seatWidth(2, 0, 'ab', 2), 24 + 18)
-  assert.ok(seatWidth(0, 0, 'TYC-10658', 2) > 24)
+test('an agent takes its desk, its nameplate or its subagents, whichever is widest', () => {
+  assert.equal(seatWidth(0, 'ab', 2), 24)
+  assert.equal(seatWidth(2, 'ab', 2), 24)
+  assert.ok(seatWidth(0, 'TYC-10658', 2) > 24)
+  // four subagents are wider than a desk: the slot widens for them
+  assert.equal(seatWidth(4, 'ab', 2), familyWidth(4))
+  assert.ok(familyWidth(4) > 24)
+  // past four, a +N instead of more of them
+  assert.ok(familyWidth(9) === familyWidth(5) && familyWidth(5) > familyWidth(4))
   // a nameplate is cut short, so a long one does not widen the seat without end
-  assert.equal(seatWidth(0, 0, 'x'.repeat(40), 2), seatWidth(0, 0, 'x'.repeat(12), 2))
+  assert.equal(seatWidth(0, 'x'.repeat(40), 2), seatWidth(0, 'x'.repeat(12), 2))
+})
+
+test('subagents stand on a line under their agent, centred under its desk, never under a neighbour', () => {
+  const floors = { app: [desk('app', 1, 'working', 1), desk('app', 2), desk('app', 3, 'working', 2), desk('app', 4, 'working', 5)] }
+  const layout = layoutCompact(office(floors), 900, 2, helpers)
+  const [room] = layout.rooms
+  // one line of agents and one of subagents under it
+  assert.equal(room.h, 10 + layout.lineH + 19 + 1)
+  assert.equal(layout.specs.length, 1 + 2 + 4)
+  for (const seat of layout.seats) {
+    const kids = layout.specs.filter((sp: any) => sp.seat === seat)
+    if (!kids.length) {
+      assert.equal(seat.family, null)
+      continue
+    }
+    const deskMid = seat.x - 2 + 12
+    const familyMid = seat.family.x + seat.family.w / 2
+    assert.ok(Math.abs(deskMid - familyMid) <= 1.5, `${seat.key}'s subagents are off centre`)
+    for (const sp of kids) {
+      const [x, y, w] = compactSpecBox(sp)
+      assert.ok(x >= seat.slot.x - 1 && x + w <= seat.slot.x + seat.slot.w + 1, `${sp.key} stands under a neighbour`)
+      assert.ok(y >= seat.y + layout.lineH, `${sp.key} is not below the line of agents`)
+    }
+  }
+  assert.equal(layout.seats.find((s: any) => s.key === 'app-4|app-agent-4').family.more, 1)
+})
+
+test('no line of subagents when nobody in the row has one', () => {
+  const layout = layoutCompact(office({ app: [desk('app', 1), desk('app', 2)] }), 900, 2, helpers)
+  assert.equal(layout.rooms[0].h, 10 + layout.lineH + 1)
+  assert.equal(layout.specs.length, 0)
+})
+
+test('each wrapped line of agents gets its own line of subagents under it', () => {
+  const floors = { app: [1, 2, 3, 4, 5, 6, 7, 8].map((n) => desk('app', n, 'working', 1)) }
+  const layout = layoutCompact(office(floors), 360, 2, helpers)
+  const ys = [...new Set(layout.seats.map((s: any) => s.y))].sort((a: number, b: number) => a - b)
+  assert.ok(ys.length >= 2)
+  for (let i = 1; i < ys.length; i++) assert.equal(ys[i] - ys[i - 1], layout.lineH + 19)
+  for (const sp of layout.specs) assert.ok(sp.y > sp.seat.y + layout.lineH && sp.y < sp.seat.y + layout.lineH + 19)
+  assert.equal(layout.rooms[0].h, 10 + ys.length * (layout.lineH + 19) + 1)
 })
 
 const overlap = ([ax, ay, aw, ah]: number[], [bx, by, bw, bh]: number[]) => ax < bx + bw && bx < ax + aw && ay < by + bh && by < ay + ah
@@ -101,13 +147,16 @@ for (const width of [360, 900]) {
         assert.ok(inside(box), `a seat sticks out of ${room.name}`)
         assert.ok(!overlap(box, [d.x, d.y, d.w, d.h]), `a seat covers ${room.name}'s door`)
       }
-      for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) assert.ok(!overlap(boxes[i], boxes[j]), `two seats overlap in ${room.name}`)
+      for (const sp of layout.specs.filter((sp: any) => sp.seat.room === room)) boxes.push(compactSpecBox(sp))
+      for (const box of boxes) assert.ok(inside(box), `something sticks out of ${room.name}`)
+      for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) assert.ok(!overlap(boxes[i], boxes[j]), `two people overlap in ${room.name}`)
       if (room.head) for (const box of boxes) assert.ok(!overlap(box, [room.head.x - 2, room.head.y, 24, 22]), 'a seat covers the bot')
     }
     // the narrow panel wraps the big team onto more lines than the wide one
     const app = layout.rooms.find((r: any) => r.name === 'app')
-    if (width === 360) assert.ok(app.h > layout.lineH * 2)
-    else assert.ok(app.h < layout.lineH * 2)
+    const lines = new Set(layout.seats.filter((s: any) => s.room === app && s.inRow).map((s: any) => s.y)).size
+    if (width === 360) assert.ok(lines > 1)
+    else assert.equal(lines, 1)
   })
 }
 
