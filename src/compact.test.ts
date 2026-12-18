@@ -1,7 +1,7 @@
 // Compact's rows: who is at work in the row and who is out the door, how a row wraps, and that
 // nothing on a row overlaps.
 import { assert, test } from 'orca/testing'
-import { compactAt, compactGroups, compactSeatBox, compactSpecBox, familyWidth, layoutCompact, packLines, seatWidth } from './compact.js'
+import { compactAt, compactGroups, compactSeatBox, compactSpecBox, familyWidth, layoutCompact, packLines, seatWidth, subagentPose } from './compact.js'
 
 type Staff = { id: string; state: string; label?: string; specialists: unknown[] }
 type Desk = { id: string; name: string; label: string; parentId: string | null; staff: Staff[] }
@@ -204,4 +204,13 @@ test('door counts, and a click finds the door, a seat or the bot', () => {
   assert.equal(compactAt(layout, bot.x + 4, bot.y + 8).bot.id, 'b')
   // the staff count keeps everyone, at work or out the door
   assert.equal(layout.seats.length, 3)
+})
+
+test('a subagent at work types at its laptop, one that needs you stands still with its mark, a finished one rests', () => {
+  assert.equal(subagentPose('working'), 'busy')
+  assert.equal(subagentPose('monitoring'), 'busy')
+  assert.equal(subagentPose('waiting'), 'waiting')
+  assert.equal(subagentPose('blocked'), 'blocked')
+  assert.equal(subagentPose('done'), 'resting')
+  assert.equal(subagentPose('idle'), 'resting')
 })

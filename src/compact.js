@@ -218,6 +218,47 @@ export function compactAt(layout, ax, ay) {
   return null
 }
 
+/**
+ * How a subagent stands, by its state: 'busy' working at a laptop held in front of it (working, or
+ * watching background tasks), 'waiting' or 'blocked' still with its ? or ! over its head, 'resting'
+ * with the laptop shut under its arm (done or idle).
+ */
+export function subagentPose(state) {
+  if (state === 'working' || state === 'monitoring') return 'busy'
+  if (state === 'waiting' || state === 'blocked') return state
+  return 'resting'
+}
+
+/**
+ * A subagent on its line, 8 x 15 from its top left: Brick's standing figure facing you with the
+ * role colour on its shirt, never swaying. Busy, it types on a laptop whose screen works like the
+ * agents' monitors; the only motion is the screen and its hands.
+ */
+function subagent(p, spec, t) {
+  walker(p, spec, t, false, false, roleColor(spec.role))
+  const pose = subagentPose(spec.state)
+  if (pose === 'busy') {
+    const { skin } = look(spec.id || 'specialist')
+    p(1, 9, 6, 4, C.frame) // the lid, its screen toward you as on the desks
+    p(2, 10, 4, 2, C.screen)
+    if (spec.state === 'working') {
+      const colors = [C.green, C.blue, C.amber]
+      for (let line = 0; line < 2; line++) p(2, 10 + line, 1 + ((t + line * 3) % 4), 1, colors[(line + (t >> 2)) % 3])
+    } else {
+      p(2, 11, 1 + (t % 4), 1, C.green)
+    }
+    p(0, 13, 8, 1, '#c8c6d4') // the keys
+    if (spec.state === 'working') {
+      p(t % 2, 12, 2, 1, skin)
+      p(6 - (t % 2), 12, 2, 1, skin)
+    }
+  } else if (pose === 'resting') {
+    p(7, 7, 1, 5, '#8e92a6') // the laptop, shut, under its arm
+  } else {
+    glyph(p, pose === 'waiting' ? '?' : '!', 2, -5, pose === 'waiting' ? C.amber : C.red)
+  }
+}
+
 /** A row's rug: the area rug of Brick's rooms, rounded corners and a darker rim. */
 function rug(p, { x, y, w, h }, carpet) {
   p(x + 2, y, w - 4, h, carpet)
@@ -279,15 +320,10 @@ export function drawCompact(ctx, layout, world) {
     const right = Math.max(mid + 5, kids[kids.length - 1].x + 7)
     p(mid, f.y, 2, 2, f.color)
     p(left, f.y + 2, right - left, 1, f.color)
-    for (const sp of kids) p(sp.x + 3, f.y + 3, 2, 2, f.color)
+    // no tick over one with a ? or ! there: the mark hangs from the bar instead
+    for (const sp of kids) if (subagentPose(sp.spec.state) !== 'waiting' && subagentPose(sp.spec.state) !== 'blocked') p(sp.x + 3, f.y + 3, 2, 2, f.color)
   }
-  // standing still, facing you, the role colour on the shirt: no sway, only a blink
-  for (const sp of layout.specs) {
-    const at = painter(ctx, sp.x, sp.y)
-    walker(at, sp.spec, t, false, false, roleColor(sp.spec.role))
-    if (sp.spec.state === 'waiting') glyph(at, '?', 2, -5, C.amber)
-    if (sp.spec.state === 'blocked') glyph(at, '!', 2, -5, C.red)
-  }
+  for (const sp of layout.specs) subagent(painter(ctx, sp.x, sp.y), sp.spec, t)
   for (const room of layout.rooms) {
     const plaqueW = room.w - PAD * 2 - (room.door ? DOOR_COL : 0)
     const textW = Math.min(plaqueW, Math.ceil((room.name.length * 7 + 8) / s))
