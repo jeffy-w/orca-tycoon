@@ -106,7 +106,7 @@ and the panel remembers both. The office opens in the Loft, light or dark as Orc
 - **Compact** is the office as a pixel list, for a narrow or short panel. Each project is one row:
   its name, then the agents at work at their desks side by side. A project too wide for the panel
   goes on in another row under it, named `project ·2` and so on. They look as in Brick, with their nameplates, their screens and marks; a bot
-  in its own room heads a row of its own. An agent's specialists stand still on a line under its desk,
+  in its own room heads a row of its own. An agent's specialists stand on a line under its desk, typing on a laptop while they work,
   joined to it by a little bracket in the agent's shirt colour, four at most with a `+` for more;
   a row with no specialists has no such line. An agent
   that waits for you or is stuck stays in the row. Whoever would be on a break elsewhere (done,
