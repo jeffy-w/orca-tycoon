@@ -119,6 +119,9 @@ and the panel remembers both. The office opens in the Loft, light or dark as Orc
   comes or goes fades in or out at their place and the rest slide over, in about a third of a
   second. At Christmas the rows get fairy lights and a little snow, some desks a present, and the
   critters Santa hats. No commons, no walking and no Palú here.
+
+  ![Compact on a narrow panel: a row per team with its agents at their desks, cube critter specialists under their agents joined by brackets in the agents' colours, a second orca-tycoon row for the desks that did not fit, and a mug badge counting who is out at the right of each first row](docs/compact.png)
+
 - **Dark** is an appearance attribute rather than a layout. It adds the low-light, low-saturation
   treatment to any layout while keeping status colors readable. The Appearance control has three
   choices: ◐ follows Orca's own appearance and turns dark or light the moment Orca does, ☀ and ☾
