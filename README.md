@@ -93,7 +93,7 @@ A status line under the title counts teams, bots, staff, busy agents and how man
 that waits for you counts among those who need you. Turn it off under Status line in Settings
 and the office takes the room.
 
-## Two layouts, two appearances
+## Three layouts, two appearances
 
 The header keeps the two controls you switch often, Layout and Appearance, beside the ⚙ button,
 and the panel remembers both. The office opens in the Loft, light or dark as Orca is.
@@ -103,8 +103,16 @@ and the panel remembers both. The office opens in the Loft, light or dark as Orc
   the street, one-row workstation bays, and a fixed-height hangout docked at the bottom.
 - **Brick** is the flat office seen from straight above, as in the screenshot below and the
   pictures further down.
+- **Compact** is the office as a pixel list, for a narrow or short panel. Each project is one row:
+  its name, then the agents at work at their desks side by side, wrapping onto more lines when the
+  panel is narrow. They look as in Brick, with their nameplates, their screens and marks, and
+  their specialists on stools beside them; a bot in its own room heads a row of its own. An agent
+  that waits for you or is stuck stays in the row. Whoever would be on a break elsewhere (done,
+  idle, or watching background tasks) is out the door at the row's right end, which shows how many
+  are out; hover over it for who they are, or click it to list them and pick one. No commons, no
+  walking and no Palú here.
 - **Dark** is an appearance attribute rather than a layout. It adds the low-light, low-saturation
-  treatment to Brick or Loft while keeping status colors readable. The Appearance control has three
+  treatment to any layout while keeping status colors readable. The Appearance control has three
   choices: ◐ follows Orca's own appearance and turns dark or light the moment Orca does, ☀ and ☾
   keep one look whatever Orca shows. ◐ is the start, and the panel remembers a look you keep.
 
@@ -115,8 +123,8 @@ it:
 - **Stay at desk when done**: how long an agent that just finished stays at its desk before its
   break, `0s` to `5m`, a minute at first.
 - **Hide sleeping desks**: as in Orca's sidebar filter, leaves out the desks with no agent, such
-  as a bot's `main` checkouts, and the rooms close up; off at first. Brick only ever seats agents
-  at work, so it applies in the Loft.
+  as a bot's `main` checkouts, and the rooms close up; off at first. Brick and Compact only ever
+  seat agents at work, so it applies in the Loft.
 - **Show bots**: Rooms at first, as described above. Agents makes every bot an ordinary agent at a
   desk of its own in the `[Bots]` office, which keeps a room to itself, first on the floor; its
   chats sit there like anyone's; a switch for each bot, under the choice, shows or hides it, and
@@ -204,12 +212,14 @@ office model (`src/protocol.ts`): projects, seats, and each seat's specialists. 
 bot's home folder and every workspace a bot runs in those same rows, so the worker gives each bot
 its desks; an Orca that does not send those marks draws the office it always did.
 
-The panel (`src/panel.html`, `src/panel.js`, `src/sprites.js`, and `src/loft.js` for the loft) polls the worker every 3 seconds,
+The panel (`src/panel.html`, `src/panel.js`, `src/sprites.js`, `src/loft.js` for the loft and
+`src/compact.js` for Compact) polls the worker every 3 seconds,
 the same rate Orca's phone app uses, and draws one canvas at 8 frames a second. Every sprite is
 drawn in code, so the plugin loads no assets and makes no network requests. The office fills the
 panel: it is drawn at the biggest whole pixel scale at which the whole building fits, and the
 corridors between rooms widen so the bottom wall reaches the panel's bottom edge. Only an office
-too crowded to fit at the smallest scale scrolls, and then each frame paints only what is on screen.
+too crowded to fit at the smallest scale scrolls, and then each frame paints only what is on screen. Compact
+keeps one small scale and is only as tall as its rows; a long list scrolls.
 People find their way round the furniture with `src/walking.js`, which spreads the search over
 frames, so a big office where many people get up at once never holds up the panel.
 
@@ -222,7 +232,7 @@ asks for no other capabilities.
 
 ```sh
 orca plugin validate .
-orca plugin test .            # ps rows to the office model, and the loft's seats and floor plan
+orca plugin test .            # ps rows to the office model, the loft's seats and floor plan, Compact's rows
 orca plugin dev reload .      # after editing; the panel redraws
 orca plugin shot local.office-tycoon --panel office --out shot.png
 ```
