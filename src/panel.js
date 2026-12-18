@@ -68,6 +68,7 @@ import {
   walkerShown
 } from './walking.js'
 import { appearanceOf, darkFor, orcaIsDark, savedAppearance } from './appearance.js'
+import { COMPACT_SCALE, compactAt, compactBotBox, compactSeatBox, drawCompact, layoutCompact } from './compact.js'
 
 const POLL_MS = 3000
 const FRAME_MS = 125
@@ -148,7 +149,7 @@ const dpr = () => window.devicePixelRatio || 1
 
 // The layout and appearance are independent choices. Dark is persisted separately so it can be
 // applied to either layout without changing it.
-const LAYOUTS = ['brick', 'loft']
+const LAYOUTS = ['brick', 'loft', 'compact']
 const THEME_KEY = 'office-tycoon.theme' // kept for compatibility: this key now stores the layout
 const DARK_KEY = 'office-tycoon.dark'
 const RENAMED = { classic: 'brick', dollhouse: 'loft', orbital: 'loft' } // what the layouts were called before
@@ -174,6 +175,7 @@ try {
 }
 let dark = darkFor(appearance, orcaDark)
 const loft = () => layoutTheme === 'loft'
+const compact = () => layoutTheme === 'compact'
 
 // How long an agent that just finished stays at its desk before it walks to the commons, in
 // seconds. Picked in Settings; the pick is kept.
@@ -305,6 +307,10 @@ const botKey = (bot) => `${BOT_KEY}${bot.id}`
 /** The bot a key belongs to, when it is a bot's. */
 const botOf = (key) => (key?.startsWith(BOT_KEY) ? shownBots.find((b) => b.id === key.slice(BOT_KEY.length)) ?? null : null)
 const colorsOf = (bot) => botPalette.get(bot.id) ?? { body: '#e0786c', belly: '#eb9a8f' }
+// A row's door in Compact, picked like a seat: its key, and the row a key names.
+const DOOR_KEY = 'door:'
+const doorKey = (room) => `${DOOR_KEY}${room.id}`
+const doorOf = (key) => (key?.startsWith(DOOR_KEY) && layout.compact ? layout.rooms.find((r) => doorKey(r) === key) ?? null : null)
 /** The coordinator's id when that bot is in the snapshot, else null. */
 const coordinatorId = () => (coordinatorPick && (snapshot?.bots ?? []).some((b) => b.id === coordinatorPick) ? coordinatorPick : null)
 
@@ -624,6 +630,7 @@ function fitLayout() {
   const cssH = Math.floor(box.height)
   const perPx = Number.isInteger(dpr()) ? dpr() : 1 // scale steps per CSS pixel
   if (loft()) return fitLoft(cssW, cssH, perPx)
+  if (compact()) return fitCompact(cssW, cssH)
   const minScale = cssW >= 300 ? 3 : 2
   // The building at this scale, stretched to the panel's bottom; null when it is too tall as it is.
   const fill = (scale) => {
@@ -667,6 +674,24 @@ function fitLoft(cssW, cssH, perPx) {
   }
   // too tall for the panel at any scale: it scrolls, so leave room for the scrollbar across
   return layoutLoft(snapshot, cssW - SCROLLBAR, minScale, helpers, Math.floor(cssH / minScale), bots)
+}
+
+/** Whether an agent is at work in Compact: not on a break, or just finished and still at its desk. */
+function inRow(seat) {
+  const state = seat.staff.state
+  return !(AWAY_STATES.has(state) || LOUNGE_STATES.has(state)) || staysAtDesk(doneAt.get(seat.key), Date.now(), deskStay)
+}
+
+/** The list at its one scale, as tall as its rows; when it scrolls, room for the scrollbar across. */
+function fitCompact(cssW, cssH) {
+  const helpers = { families, familySeats, activeSpecialists, inRow, label: nameplate }
+  const fit = layoutCompact(snapshot, cssW, COMPACT_SCALE, helpers, shownBots)
+  return fit.artH * COMPACT_SCALE <= cssH ? fit : layoutCompact(snapshot, cssW - SCROLLBAR, COMPACT_SCALE, helpers, shownBots)
+}
+
+/** Lays the list out again when someone went out the door or came back in, as a desk stay ends. */
+function syncCompact() {
+  if (compact() && layout.compact && layout.seats.some((seat) => seat.inRow !== inRow(seat))) resize(false)
 }
 
 /**
@@ -1799,6 +1824,21 @@ function draw() {
     drawSelection()
     return
   }
+  if (compact()) {
+    artTransform()
+    drawCompact(ctx, layout, {
+      tick,
+      awake: awaitingTask,
+      carpet: (room) => (room.bot ? BOT_CARPET : pick(CARPETS, room.name)),
+      station: (head) => drawBrickStation(head, head.bot, true),
+      specialists: activeSpecialists,
+      nameplate,
+      drawText,
+      selected
+    })
+    drawSelection()
+    return
+  }
   artTransform()
   const p = painter(ctx)
   drawBuilding(p)
@@ -1896,6 +1936,7 @@ function drawChiefName() {
 
 /** Where a bot is on screen, for clicks, its bubble and the selection frame: [x, y, w, h]. */
 function botBox(bot) {
+  if (layout.compact) return compactBotBox(layout, bot.id)
   const k = layout.coordinator
   if (k && k.bot.id === bot.id) {
     if (chief && !chiefSeated()) return loft() ? [chief.x - 3, chief.y + 1, 14, 15] : [chief.x - 2, chief.y + 4, 12, 12]
@@ -1913,7 +1954,8 @@ function botBox(bot) {
 function drawSelection() {
   const pickSeat = selected && seatOf(selected)
   const pickBot = selected && botOf(selected)
-  const frame = pickSeat ? seatBoxOf(pickSeat) : pickBot ? botBox(pickBot) : null
+  const pickDoor = selected && doorOf(selected)
+  const frame = pickSeat ? seatBoxOf(pickSeat) : pickBot ? botBox(pickBot) : pickDoor ? [pickDoor.door.x, pickDoor.door.y, pickDoor.door.w, pickDoor.door.h] : null
   if (frame) {
     artTransform()
     const [x, y, w, h] = frame
@@ -2057,11 +2099,37 @@ function botDetail(bot) {
   return lines
 }
 
+/** Who is out a row's door in Compact, one line each; a click on one picks them, as at a desk. */
+function doorDetail(room) {
+  const away = room.door.away
+  const lines = [el('div', '', room.name), el('div', 'row', away.length ? `${plural(away.length, 'agent')} out the door, not at work` : 'Nobody out the door')]
+  for (const { key } of away) {
+    const seat = seatOf(key)
+    if (!seat) continue
+    const button = el('button', 'who', `${nameplate(seat)} · ${stateFor(seat.staff)}`)
+    button.type = 'button'
+    button.addEventListener('click', () => {
+      selected = key
+      opening = null
+      renderDetail()
+      draw()
+    })
+    lines.push(button)
+  }
+  return lines
+}
+
 function renderDetail() {
   const box = document.getElementById('detail')
   const bot = selected && botOf(selected)
   if (bot) {
     box.replaceChildren(...botDetail(bot))
+    box.hidden = false
+    return
+  }
+  const room = selected && doorOf(selected)
+  if (room) {
+    box.replaceChildren(...doorDetail(room))
     box.hidden = false
     return
   }
@@ -2153,6 +2221,8 @@ function apply(next) {
   } else showMessage(null)
   resize(false)
   noteChanges()
+  // one that just finished stays at its desk: noteChanges has only now seen it finish
+  syncCompact()
   draw()
   refreshCard()
 }
@@ -2188,11 +2258,16 @@ function sayingOf(key) {
 
 /** The box that is a seat on screen, for clicks and the selection frame. */
 function seatBoxOf(seat) {
+  if (layout.compact) return compactSeatBox(layout, seat)
   return loft() ? loftGeometry.seatBox(seat) : [seat.x, seat.y, SEAT_W, SEAT_H + LABEL_H]
 }
 
 /** Who is under the point: a person first, wherever they are, then a desk. */
 function whoAt(ax, ay) {
+  if (layout.compact) {
+    const hit = compactAt(layout, ax, ay)
+    return hit?.seat?.key ?? (hit?.bot ? botKey(hit.bot) : hit?.door ? doorKey(hit.door) : null)
+  }
   const inBox = ([x, y, w, h]) => ax >= x && ax < x + w && ay >= y && ay < y + h
   const people = []
   for (const [key, v] of visitors) {
@@ -2249,6 +2324,13 @@ function cardAt(ax, ay) {
     const lines = [where, ...seatFacts(seat), ...deskOrigin(d)]
     if (staff.said) lines.push(`"${staff.said}"`)
     return { key, title: staff.name || staff.label || d.name, lines }
+  }
+  const room = key && doorOf(key)
+  if (room) {
+    const away = room.door.away.map(({ key: k }) => seatOf(k)).filter(Boolean)
+    const lines = away.length ? away.slice(0, 8).map((u) => `${nameplate(u)} · ${stateLabel(u.staff.state)}`) : ['Everyone is at work']
+    if (away.length > 8) lines.push(`and ${away.length - 8} more`)
+    return { key, title: `${room.name}: ${away.length} out the door`, lines }
   }
   if (onPalu(ax, ay)) return { key: 'palu', title: 'Palú', lines: ['The office dog. A pat wakes him up.'] }
   return null
@@ -2461,7 +2543,7 @@ function renderThemes() {
   }
   const sleepingSwitch = document.getElementById('hide-sleeping')
   if (sleepingSwitch) {
-    // Brick only ever seats agents at work, so there is nothing to hide there
+    // Brick and Compact only ever seat agents at work, so there is nothing to hide there
     sleepingSwitch.disabled = !loft()
     sleepingSwitch.setAttribute('aria-checked', String(hideSleeping))
   }
@@ -2469,7 +2551,7 @@ function renderThemes() {
   if (sleepingNote) {
     sleepingNote.textContent = loft()
       ? 'Leave out desks with no agent, as Orca hides sleeping workspaces.'
-      : 'Loft only: Brick seats only agents at work.'
+      : 'Loft only: Brick and Compact show only agents at work.'
   }
 }
 
@@ -2611,6 +2693,7 @@ setInterval(() => {
   stepVisitors()
   stepPalu()
   stepChief()
+  syncCompact()
   if (snapshot) scenePrimed = true
   draw()
   refreshCard()

@@ -284,6 +284,21 @@
         color: var(--panel-muted, var(--orca-muted-foreground, #9a97a8));
         cursor: default;
       }
+      /* Who is out a row's door in Compact: one line each, a click picks them. */
+      #detail .who {
+        display: block;
+        width: 100%;
+        padding: 1px 0;
+        background: none;
+        border: 0;
+        color: var(--panel-popover-foreground, var(--orca-popover-foreground, inherit));
+        font: inherit;
+        text-align: left;
+        cursor: pointer;
+      }
+      #detail .who:hover {
+        color: var(--panel-primary, var(--orca-primary, #8e86ff));
+      }
       #detail .note {
         color: var(--panel-muted, var(--orca-muted-foreground, #9a97a8));
       }
@@ -323,6 +338,7 @@
           <div class="seg" id="themes" role="group" aria-label="Layout">
             <button type="button" data-layout="brick" title="Brick: the office from straight above">Brick</button>
             <button type="button" data-layout="loft" title="Loft: the office from the front, like a doll's house">Loft</button>
+            <button type="button" data-layout="compact" title="Compact: a pixel list, a row per project, who is not at work out the door">Compact</button>
           </div>
           <div class="seg icons" id="appearance" role="group" aria-label="Appearance">
             <button type="button" data-appearance="orca" aria-label="Follow Orca's appearance">◐</button>

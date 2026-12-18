@@ -4,7 +4,7 @@ export {}
 export type StaffState = 'working' | 'monitoring' | 'waiting' | 'blocked' | 'done' | 'idle'
 
 /** The selectable office layout; Dark is an appearance attribute, not a layout. */
-export type OfficeLayout = 'brick' | 'loft'
+export type OfficeLayout = 'brick' | 'loft' | 'compact'
 
 /** Persisted panel appearance, split so every layout can be rendered in either appearance. */
 export type OfficeAppearance = { layout: OfficeLayout; dark: boolean }
